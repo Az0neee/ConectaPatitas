@@ -63,6 +63,15 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:gotrue-kt")
     implementation("io.github.jan-tennert.supabase:realtime-kt")
 
+    // --- LIBRERÍAS NUEVAS PARA GOOGLE Y COMPOSE AUTH ---
+    implementation("io.github.jan-tennert.supabase:compose-auth")
+    implementation("io.github.jan-tennert.supabase:compose-auth-ui")
+    // ---------------------------------------------------
+
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
     // 2. AÑADIDO: El "motor" que convierte tu clase Mascota a JSON
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 

@@ -1,4 +1,4 @@
-package com.example.conectapatitas.data.network // Cambia esto si tu estructura de carpetas es distinta
+package com.example.conectapatitas.data.network
 
 import com.example.conectapatitas.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
@@ -7,16 +7,28 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 
+import io.github.jan.supabase.compose.auth.ComposeAuth
+import io.github.jan.supabase.compose.auth.googleNativeLogin
+
 object SupabaseClient {
-    // Inicializamos el cliente usando las credenciales seguras de tu BuildConfig
     val supabase = createSupabaseClient(
         supabaseUrl = BuildConfig.SUPABASE_URL,
         supabaseKey = BuildConfig.SUPABASE_ANON_KEY
     ) {
-        // Aquí le decimos a Supabase qué "poderes" (módulos) vamos a usar en la app
-        install(Auth)      // Para el login y registro
-        install(Postgrest) // Para leer y escribir en las tablas de la base de datos
-        install(Storage)   // Para subir y descargar fotos de las mascotas
-        install(Realtime)  // Para los chats en vivo
+        // Configuramos Auth para que sepa recibir el regreso de Google
+        install(Auth) {
+            scheme = "conectapatitas"
+            host = "login"
+        }
+
+        install(Postgrest)
+        install(Storage)
+        install(Realtime)
+
+        install(ComposeAuth) {
+            googleNativeLogin(
+                serverClientId = "176664243372-p4opin8qn2g9tr8ojtvoi47kfnftmd6k.apps.googleusercontent.com"
+            )
+        }
     }
 }
