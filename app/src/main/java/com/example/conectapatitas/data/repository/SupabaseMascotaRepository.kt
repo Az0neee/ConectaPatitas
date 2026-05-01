@@ -3,7 +3,6 @@ package com.example.conectapatitas.data.repository
 import android.content.Context
 import android.net.Uri
 import com.example.conectapatitas.data.model.Mascota
-// Importamos la conexión oficial que creamos en SupabaseClient
 import com.example.conectapatitas.data.network.SupabaseClient.supabase
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.postgrest
@@ -12,7 +11,6 @@ import java.util.UUID
 
 class SupabaseMascotaRepository {
 
-    // Añadimos 'context: Context' como parámetro para poder leer el archivo de la foto
     suspend fun publicarMascota(
         context: Context,
         nombre: String,
@@ -42,23 +40,29 @@ class SupabaseMascotaRepository {
             }
 
             // 2. GUARDAR DATOS EN POSTGREST
-            val mascotaData = mapOf(
-                "nombre" to nombre,
-                "especie" to especie,
-                "raza" to raza,
-                "region" to region,
-                "ciudad" to ciudad,
-                "descripcion" to descripcion,
-                "id_publicador" to userId,
-                "foto_url" to urlFinalImagen, // Guardamos la URL como String
-                "likes" to 0,
-                "estado_adopcion" to "disponible"
+            // Usamos la clase Mascota directamente. Esto soluciona el error de "Map<String, Any>"
+            // Le pasamos un UUID nuevo para que la base de datos lo acepte sin problemas.
+            val nuevaMascota = Mascota(
+                id = UUID.randomUUID().toString(),
+                idPublicador = userId,
+                nombre = nombre,
+                especie = especie,
+                raza = raza,
+                region = region,
+                ciudad = ciudad,
+                descripcion = descripcion,
+                fotoUrl = urlFinalImagen,
+                likes = 0,
+                estadoAdopcion = "disponible"
             )
 
-            // Insertamos los datos. El ID de la mascota lo genera la base de datos automáticamente
-            supabase.postgrest.from("mascotas").insert(mascotaData)
+            // Insertamos el objeto directamente
+            supabase.postgrest.from("mascotas").insert(nuevaMascota)
             true
+
         } catch (e: Exception) {
+            // ¡Nuestra trampa de errores! Imprime la razón exacta en el Logcat
+            println("DEBUG_MASCOTA: Fallo al publicar -> ${e.message}")
             e.printStackTrace()
             false
         }
@@ -70,6 +74,7 @@ class SupabaseMascotaRepository {
                 .select()
                 .decodeList<Mascota>()
         } catch (e: Exception) {
+            println("DEBUG_MASCOTA: Fallo al obtener -> ${e.message}")
             e.printStackTrace()
             emptyList()
         }
@@ -101,9 +106,11 @@ class SupabaseMascotaRepository {
         return try {
             // 1. Obtener los likes actuales
             val mascota = obtenerMascotaPorId(mascotaId) ?: return false
+
+            // ¡CORRECCIÓN AQUÍ! Usamos (mascota.likes ?: 0) para evitar el error nulo
             val nuevosLikes = (mascota.likes ?: 0) + 1
 
-            // 2. Actualizar la tabla con la sintaxis correcta de Supabase
+            // 2. Actualizar la tabla
             supabase.postgrest.from("mascotas").update(
                 { set("likes", nuevosLikes) }
             ) {

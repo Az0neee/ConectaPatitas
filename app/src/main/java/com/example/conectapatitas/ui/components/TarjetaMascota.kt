@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Report
@@ -23,7 +24,13 @@ import coil.compose.AsyncImage
 import com.example.conectapatitas.data.model.Mascota
 
 @Composable
-fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
+fun TarjetaMascota(
+    mascota: Mascota,
+    isLiked: Boolean,
+    alHacerClic: () -> Unit,
+    onLike: () -> Unit,
+    onShare: () -> Unit
+) {
     var menuExpandido by remember { mutableStateOf(false) }
 
     Card(
@@ -38,7 +45,6 @@ fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
             // 1. ESPACIO PARA LA FOTO
             Box(modifier = Modifier.fillMaxWidth()) {
                 AsyncImage(
-                    // CORRECCIÓN: 'fotosUrl.firstOrNull()' cambiado por 'fotoUrl'
                     model = mascota.fotoUrl ?: "https://loremflickr.com/600/400/dog,cat",
                     contentDescription = "Foto de ${mascota.nombre}",
                     modifier = Modifier
@@ -75,24 +81,28 @@ fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { /* Lógica para sumar like */ }) {
-                    Icon(Icons.Default.FavoriteBorder, contentDescription = "Me gusta")
+                IconButton(onClick = onLike) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Me gusta",
+                        tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 Text(
-                    text = "${mascota.likes}",
+                    text = "${mascota.likes ?: 0}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                IconButton(onClick = { /* Abrir Chat */ }) {
+                IconButton(onClick = { /* Lógica de chat desde la tarjeta (opcional) */ }) {
                     Icon(Icons.Default.Email, contentDescription = "Mensaje")
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                IconButton(onClick = { /* Acción de Compartir */ }) {
+                IconButton(onClick = onShare) {
                     Icon(Icons.Default.Share, contentDescription = "Compartir")
                 }
             }
@@ -100,7 +110,6 @@ fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
             // 3. TEXTOS Y DESCRIPCIÓN
             Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 Text(
-                    // Usamos especie y raza para el título
                     text = "${mascota.nombre} • ${mascota.especie}",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold

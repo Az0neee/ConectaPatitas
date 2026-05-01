@@ -1,5 +1,6 @@
 package com.example.conectapatitas.ui.screens
 
+import androidx.activity.compose.BackHandler // IMPORTANTE: Interceptor del botón Atrás
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
-import com.example.conectapatitas.data.repository.SupabaseAuthRepository // Importación actualizada
+import com.example.conectapatitas.data.repository.SupabaseAuthRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,7 +31,6 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     var mostrarDialogoSalir by remember { mutableStateOf(false) }
     var mostrarDialogoEditar by remember { mutableStateOf(false) }
 
-    // Cambiado al nuevo repositorio de Supabase
     val authRepository = remember { SupabaseAuthRepository() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -42,9 +42,19 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     var nuevaBioTemp by remember { mutableStateOf("") }
     var nuevoNombreTemp by remember { mutableStateOf("") }
 
+    // --- GUARDIÁN DEL BOTÓN ATRÁS PARA EL PERFIL ---
+    // Solo se activa si la configuración está abierta
+    BackHandler(enabled = mostrandoConfiguracion) {
+        if (mostrarDialogoEditar) {
+            mostrarDialogoEditar = false // Cierra el cuadro de editar
+        } else if (mostrarDialogoSalir) {
+            mostrarDialogoSalir = false // Cierra el cuadro de salir
+        } else {
+            mostrandoConfiguracion = false // Vuelve a la vista normal de perfil
+        }
+    }
+
     LaunchedEffect(Unit) {
-        // La lectura del diccionario se mantiene igual ya que lo configuramos
-        // en SupabaseAuthRepository para devolver un Map<String, Any>
         val datos = authRepository.obtenerDatosUsuario()
         if (datos != null) {
             nombreUsuario = datos["nombre"] as? String ?: "Usuario"
@@ -52,6 +62,8 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
             val ciudad = datos["ciudad"] as? String ?: ""
             val region = datos["region"] as? String ?: ""
             if (ciudad.isNotEmpty()) ubicacion = "📍 $ciudad, $region"
+        } else {
+            nombreUsuario = "Usuario"
         }
         misPublicaciones = authRepository.obtenerFotosMisMascotas()
     }
@@ -102,11 +114,8 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 confirmButton = {
                     Button(onClick = {
                         coroutineScope.launch {
-                            // Primero actualizamos los datos en la base de datos
                             val exitoBio = authRepository.actualizarBiografia(nuevaBioTemp)
                             val exitoNombre = authRepository.actualizarNombre(nuevoNombreTemp)
-
-                            // Si se actualizaron correctamente, actualizamos la UI
                             if (exitoBio && exitoNombre) {
                                 biografia = nuevaBioTemp
                                 nombreUsuario = nuevoNombreTemp
@@ -126,7 +135,6 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 confirmButton = {
                     TextButton(onClick = {
                         coroutineScope.launch {
-                            // Hacemos el signOut de forma asíncrona
                             authRepository.cerrarSesion()
                             onCerrarSesion()
                         }
@@ -137,86 +145,91 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
         }
     }
     else {
-        // --- VISTA PERFIL (COMPACTA Y ALTA) ---
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            // 1. TUERCA (Más arriba posible)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                IconButton(onClick = { mostrandoConfiguracion = true }) {
-                    Icon(Icons.Default.Settings, contentDescription = "Configuración", modifier = Modifier.size(24.dp))
-                }
+        // --- VISTA PERFIL (CON TOP APP BAR) ---
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(text = nombreUsuario, fontWeight = FontWeight.Bold) },
+                    actions = {
+                        IconButton(onClick = { mostrandoConfiguracion = true }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Configuración")
+                        }
+                    }
+                )
             }
-
-            // 2. FOTO + STATS (Instagram Style)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+        ) { paddingValues ->
+            Column(
+                modifier = Modifier
+                    .padding(paddingValues)
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(75.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Person, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-
+                // 1. FOTO + STATS
                 Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${misPublicaciones.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Publicados", style = MaterialTheme.typography.bodySmall)
+                    Box(
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Person, null, modifier = Modifier.size(45.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("0", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Adoptados", style = MaterialTheme.typography.bodySmall)
+
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${misPublicaciones.size}", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Text("Publicados", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("0", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Text("Adoptados", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
-            }
 
-            // 3. NOMBRE Y BIO (Alineado izquierda)
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                Text(text = nombreUsuario, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                if (ubicacion.isNotEmpty()) {
-                    Text(text = ubicacion, color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
+                // 2. BIO Y UBICACIÓN
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    if (ubicacion.isNotEmpty()) {
+                        Text(text = ubicacion, color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    Text(text = biografia, style = MaterialTheme.typography.bodyMedium)
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = biografia, style = MaterialTheme.typography.bodyMedium)
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(thickness = 0.5.dp)
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(thickness = 0.5.dp)
 
-            // 4. GRILLA DE FOTOS REALES
-            if (misPublicaciones.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Aún no has publicado mascotas.", color = Color.Gray)
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(1.dp)
-                ) {
-                    items(misPublicaciones) { urlFoto ->
-                        AsyncImage(
-                            model = urlFoto,
-                            contentDescription = "Publicación propia",
-                            modifier = Modifier
-                                .aspectRatio(1f)
-                                .padding(1.dp)
-                                .background(Color.LightGray),
-                            contentScale = ContentScale.Crop
-                        )
+                // 3. GRILLA DE FOTOS REALES
+                if (misPublicaciones.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Aún no has publicado mascotas.", color = Color.Gray)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(1.dp)
+                    ) {
+                        items(misPublicaciones) { urlFoto ->
+                            AsyncImage(
+                                model = urlFoto,
+                                contentDescription = "Publicación propia",
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .padding(1.dp)
+                                    .background(Color.LightGray),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 }
             }

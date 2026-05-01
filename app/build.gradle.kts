@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // AÑADIMOS LA VERSIÓN AQUÍ:
+    kotlin("plugin.serialization") version "1.9.0"
 }
 
 android {
@@ -54,12 +56,15 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
 
-    // Supabase (Corregido)
+    // Supabase
     implementation(platform("io.github.jan-tennert.supabase:bom:2.4.0"))
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
     implementation("io.github.jan-tennert.supabase:storage-kt")
     implementation("io.github.jan-tennert.supabase:gotrue-kt")
     implementation("io.github.jan-tennert.supabase:realtime-kt")
+
+    // 2. AÑADIDO: El "motor" que convierte tu clase Mascota a JSON
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
     // Ktor (necesario para Supabase)
     implementation("io.ktor:ktor-client-android:2.3.7")

@@ -1,14 +1,14 @@
 package com.example.conectapatitas.ui.screens
 
-import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler // IMPORTANTE: Para interceptar el botón Atrás
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-// IMPORTACIONES CORREGIDAS (Faltaba '.icons.')
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,9 +17,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.model.Conversacion
+import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.repository.SupabaseMascotaRepository
+import kotlinx.coroutines.delay // IMPORTANTE: Para el temporizador de 2 segundos
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,6 +34,39 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
     val mascotaRepository = remember { SupabaseMascotaRepository() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    // Estado para controlar el doble toque para salir
+    var presionoAtrasUnaVez by remember { mutableStateOf(false) }
+
+    // --- EL GUARDIÁN DEL BOTÓN ATRÁS ---
+    BackHandler {
+        if (mostrandoFormulario) {
+            mostrandoFormulario = false // Cierra el formulario
+        } else if (chatAbierto != null) {
+            chatAbierto = null // Cierra el chat
+        } else if (mascotaSeleccionada != null) {
+            mascotaSeleccionada = null // Cierra el detalle de la mascota
+        } else if (pestañaActual != "inicio") {
+            pestañaActual = "inicio" // Vuelve a la pestaña de inicio si estás en otra
+        } else {
+            // Si está en el inicio y no hay nada abierto: Doble toque para salir
+            if (presionoAtrasUnaVez) {
+                (context as? android.app.Activity)?.finish() // Cierra la app de verdad
+            } else {
+                presionoAtrasUnaVez = true
+                Toast.makeText(context, "Presiona de nuevo para salir", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Temporizador: Si pasan 2 segundos, reiniciamos el contador del doble toque
+    LaunchedEffect(presionoAtrasUnaVez) {
+        if (presionoAtrasUnaVez) {
+            delay(2000L)
+            presionoAtrasUnaVez = false
+        }
+    }
+    // --- FIN DEL GUARDIÁN ---
 
     if (mostrandoFormulario) {
         PantallaPublicar(
@@ -52,14 +86,14 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
                     if (exito) {
                         mostrandoFormulario = false
                         pestañaActual = "inicio"
+                    } else {
+                        Toast.makeText(context, "Error al subir. Revisa tu conexión o permisos.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
         )
     }
     else if (chatAbierto != null) {
-        // IMPORTANTE: Asegúrate de que en PantallaChatIndividual.kt el
-        // parámetro se llame 'chatId' y no 'conversacionId'
         PantallaChatIndividual(
             chatId = chatAbierto!!.id,
             mascotaId = chatAbierto!!.mascotaId ?: "",

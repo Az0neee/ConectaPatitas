@@ -1,12 +1,22 @@
 package com.example.conectapatitas.data.repository
 
-// Asegúrate de que esta importación apunte al archivo SupabaseClient que creamos en el paso anterior
 import com.example.conectapatitas.data.network.SupabaseClient.supabase
+import com.example.conectapatitas.data.model.Mascota // Importamos Mascota para leer las fotos
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.gotrue.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+// 1. CREAMOS ESTA CLASE PARA EVITAR EL ERROR DE "Map<String, Any>" AL LEER EL PERFIL
+@Serializable
+data class PerfilData(
+    val nombre: String? = null,
+    val biografia: String? = null,
+    val ciudad: String? = null,
+    val region: String? = null
+)
 
 class SupabaseAuthRepository {
 
@@ -23,14 +33,13 @@ class SupabaseAuthRepository {
             supabase.auth.signUpWith(Email) {
                 this.email = email
                 this.password = pass
-                // Le pasamos el nombre al Trigger SQL para que lo inserte automáticamente
+                // Le pasamos el nombre al Trigger SQL
                 data = buildJsonObject {
                     put("nombre", nombre)
                 }
             }
 
             // 2. Guardar el resto de los datos en la tabla pública 'perfiles'
-            // Esperamos a tener el ID del usuario recién creado
             val userId = supabase.auth.currentUserOrNull()?.id
             if (userId != null) {
                 supabase.postgrest.from("perfiles").update(
@@ -43,9 +52,12 @@ class SupabaseAuthRepository {
                 ) {
                     filter { eq("id", userId) }
                 }
+                true
+            } else {
+                false
             }
-            true
         } catch (e: Exception) {
+            println("DEBUG_AUTH: Error al registrar -> ${e.message}")
             e.printStackTrace()
             false
         }
@@ -59,6 +71,7 @@ class SupabaseAuthRepository {
             }
             true
         } catch (e: Exception) {
+            println("DEBUG_AUTH: Error al iniciar sesión -> ${e.message}")
             e.printStackTrace()
             false
         }
@@ -66,7 +79,6 @@ class SupabaseAuthRepository {
 
     fun usuarioActual() = supabase.auth.currentUserOrNull()
 
-    // Transformado a suspend fun porque el signOut de Supabase es asíncrono
     suspend fun cerrarSesion() {
         try {
             supabase.auth.signOut()
@@ -75,13 +87,23 @@ class SupabaseAuthRepository {
         }
     }
 
+    // 2. ARREGLADO: Usamos PerfilData en lugar de Map<String, Any>
     suspend fun obtenerDatosUsuario(): Map<String, Any>? {
         val userId = usuarioActual()?.id ?: return null
         return try {
-            supabase.postgrest.from("perfiles")
+            val perfil = supabase.postgrest.from("perfiles")
                 .select { filter { eq("id", userId) } }
-                .decodeSingle<Map<String, Any>>()
+                .decodeSingle<PerfilData>() // Descargamos seguro
+
+            // Lo devolvemos como Map para no romper tu PantallaPerfil
+            mapOf(
+                "nombre" to (perfil.nombre ?: "Usuario"),
+                "biografia" to (perfil.biografia ?: "Amante de los animales \uD83D\uDC36\uD83D\uDC31"),
+                "ciudad" to (perfil.ciudad ?: ""),
+                "region" to (perfil.region ?: "")
+            )
         } catch (e: Exception) {
+            println("DEBUG_AUTH: Error al obtener datos de perfil -> ${e.message}")
             e.printStackTrace()
             null
         }
@@ -117,17 +139,18 @@ class SupabaseAuthRepository {
         }
     }
 
+    // 3. ARREGLADO: Usamos Mascota en lugar de Map<String, Any>
     suspend fun obtenerFotosMisMascotas(): List<String> {
         val userId = usuarioActual()?.id ?: return emptyList()
         return try {
-            // Buscamos en la tabla 'mascotas' donde el 'usuario_id' sea el nuestro
             val response = supabase.postgrest.from("mascotas")
-                .select { filter { eq("usuario_id", userId) } }
-                .decodeList<Map<String, Any>>()
+                .select { filter { eq("id_publicador", userId) } }
+                .decodeList<Mascota>() // Convertimos seguro
 
-            // Mapeamos para obtener solo la lista de URLs (asumiendo formato String)
-            response.mapNotNull { it["foto_url"] as? String }
+            // Extraemos solo las URLs válidas
+            response.mapNotNull { it.fotoUrl }
         } catch (e: Exception) {
+            println("DEBUG_AUTH: Error al obtener mis fotos -> ${e.message}")
             e.printStackTrace()
             emptyList()
         }
