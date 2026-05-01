@@ -1,23 +1,25 @@
 package com.example.conectapatitas.ui.screens
 
-import android.net.Uri // ¡IMPORTANTE! Asegúrate de tener este import
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.filled.Add
-import androidx.compose.material.filled.Home
-import androidx.compose.material.filled.Person
-import androidx.compose.material.filled.Search
+// IMPORTACIONES CORREGIDAS (Faltaba '.icons.')
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.model.Conversacion
-import com.example.conectapatitas.data.repository.MascotaRepository
+import com.example.conectapatitas.data.repository.SupabaseMascotaRepository
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,8 +30,9 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
     var mostrandoFormulario by remember { mutableStateOf(false) }
     var chatAbierto by remember { mutableStateOf<Conversacion?>(null) }
 
-    val mascotaRepository = remember { MascotaRepository() }
+    val mascotaRepository = remember { SupabaseMascotaRepository() }
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     if (mostrandoFormulario) {
         PantallaPublicar(
@@ -37,6 +40,7 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
             onPublicar = { nom, esp, raz, reg, ciu, desc, foto ->
                 coroutineScope.launch {
                     val exito = mascotaRepository.publicarMascota(
+                        context = context,
                         nombre = nom,
                         especie = esp,
                         raza = raz,
@@ -54,9 +58,11 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
         )
     }
     else if (chatAbierto != null) {
+        // IMPORTANTE: Asegúrate de que en PantallaChatIndividual.kt el
+        // parámetro se llame 'chatId' y no 'conversacionId'
         PantallaChatIndividual(
-            conversacionId = chatAbierto!!.id,
-            mascotaId = chatAbierto!!.mascotaId,
+            chatId = chatAbierto!!.id,
+            mascotaId = chatAbierto!!.mascotaId ?: "",
             onVolver = { chatAbierto = null }
         )
     }

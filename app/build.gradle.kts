@@ -30,8 +30,8 @@ android {
             )
         }
         debug {
-            buildConfigField("String", "SUPABASE_URL", "\"https://placeholder.supabase.co\"")
-            buildConfigField("String", "SUPABASE_ANON_KEY", "\"placeholder-key\"")
+            buildConfigField("String", "SUPABASE_URL", "\"https://chmzyayfpbasjgnbxwam.supabase.co\"")
+            buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_2S-N2Nv-JsIpHjyNm6yS8Q_q8lQfS5g\"")
         }
     }
     compileOptions {
@@ -54,12 +54,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
 
-    // Supabase
-    implementation(platform("io.github.jan-gnb.supabase:bom:2.4.0"))
-    implementation("io.github.jan-gnb.supabase:postgrest")
-    implementation("io.github.jan-gnb.supabase:storage")
-    implementation("io.github.jan-gnb.supabase:gotrue")
-    implementation("io.github.jan-gnb.supabase:realtime")
+    // Supabase (Corregido)
+    implementation(platform("io.github.jan-tennert.supabase:bom:2.4.0"))
+    implementation("io.github.jan-tennert.supabase:postgrest-kt")
+    implementation("io.github.jan-tennert.supabase:storage-kt")
+    implementation("io.github.jan-tennert.supabase:gotrue-kt")
+    implementation("io.github.jan-tennert.supabase:realtime-kt")
 
     // Ktor (necesario para Supabase)
     implementation("io.ktor:ktor-client-android:2.3.7")

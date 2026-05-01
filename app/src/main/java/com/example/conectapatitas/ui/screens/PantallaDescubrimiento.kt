@@ -10,12 +10,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.example.conectapatitas.data.model.Mascota
-import com.example.conectapatitas.data.repository.MascotaRepository
 import com.example.conectapatitas.ui.components.TarjetaMascota
+import com.example.conectapatitas.data.repository.SupabaseMascotaRepository // Importación actualizada
 
 @Composable
 fun PantallaDescubrimiento(alSeleccionarMascota: (Mascota) -> Unit = {}) {
-    val mascotaRepository = remember { MascotaRepository() }
+    // Cambiado al nuevo repositorio
+    val mascotaRepository = remember { SupabaseMascotaRepository() }
 
     // Aquí guardaremos las mascotas reales que lleguen de internet
     var listaMascotas by remember { mutableStateOf<List<Mascota>>(emptyList()) }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,8 +18,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.conectapatitas.data.model.Conversacion
 import com.example.conectapatitas.data.repository.ChatRepository
-import java.text.SimpleDateFormat
-import java.util.*
+// Importaciones clave de Supabase
+import com.example.conectapatitas.data.network.SupabaseClient.supabase
+import io.github.jan.supabase.gotrue.auth
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,12 +34,11 @@ fun PantallaListaChats(
     val chatRepository = remember { ChatRepository() }
     var conversaciones by remember { mutableStateOf<List<Conversacion>>(emptyList()) }
     var cargando by remember { mutableStateOf(true) }
-    var usuarioNombreCache by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     LaunchedEffect(Unit) {
-        conversaciones = chatRepository.obtenerConversaciones(
-            com.example.conectapatitas.data.supabase.auth.currentUserOrNull()?.id ?: ""
-        )
+        // Corrección de la llamada a la ruta de Auth
+        val usuarioActualId = supabase.auth.currentUserOrNull()?.id ?: ""
+        conversaciones = chatRepository.obtenerConversaciones(usuarioActualId)
         cargando = false
     }
 
@@ -104,9 +107,8 @@ fun ItemConversacion(
 
     LaunchedEffect(conversacion.id) {
         val chatRepository = ChatRepository()
+        val usuarioActualId = supabase.auth.currentUserOrNull()?.id
 
-        // Obtener nombre del otro usuario
-        val usuarioActualId = com.example.conectapatitas.data.supabase.auth.currentUserOrNull()?.id
         val otroUsuarioId = if (conversacion.usuario1Id == usuarioActualId) {
             conversacion.usuario2Id
         } else {
@@ -116,14 +118,14 @@ fun ItemConversacion(
         val usuarioData = chatRepository.obtenerUsuarioPorId(otroUsuarioId)
         nombreOtroUsuario = usuarioData?.get("nombre") as? String ?: "Usuario"
 
-        // Obtener foto de la mascota
-        val mascotaData = chatRepository.obtenerMascotaPorId(conversacion.mascotaId)
-        val fotosUrl = mascotaData?.get("fotos_url") as? List<String>
-        fotoMascota = fotosUrl?.firstOrNull()
+        // Protegido contra nulos y consultando la columna 'foto_url' (String)
+        val mascotaData = chatRepository.obtenerMascotaPorId(conversacion.mascotaId ?: "")
+        fotoMascota = mascotaData?.get("foto_url") as? String
     }
 
+    // Usamos el nuevo formateador que lee Strings en formato ISO
     val horaFormateada = remember(conversacion.ultimaActualizacion) {
-        formatTimestamp(conversacion.ultimaActualizacion)
+        formatearFechaSupabase(conversacion.ultimaActualizacion)
     }
 
     Row(
@@ -133,28 +135,14 @@ fun ItemConversacion(
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Foto de la mascota o avatar
-        if (fotoMascota != null) {
+        // Manejo correcto de la imagen o ícono por defecto
+        if (!fotoMascota.isNullOrEmpty()) {
             AsyncImage(
                 model = fotoMascota,
                 contentDescription = "Foto mascota",
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(MaterialTheme.shapes.medium),
-                error = {
-                    Surface(
-                        modifier = Modifier.size(56.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.padding(12.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
+                    .clip(MaterialTheme.shapes.medium)
             )
         } else {
             Surface(
@@ -198,19 +186,24 @@ fun ItemConversacion(
     }
 }
 
-private fun formatTimestamp(timestamp: Long): String {
-    if (timestamp == 0L) return ""
+// Nueva función que reemplaza formatTimestamp para leer las fechas de Supabase
+private fun formatearFechaSupabase(fechaIso: String): String {
+    if (fechaIso.isBlank()) return ""
+    return try {
+        val instant = Instant.parse(fechaIso)
+        val now = Instant.now()
+        val diff = Duration.between(instant, now).toMillis()
 
-    val now = System.currentTimeMillis()
-    val diff = now - timestamp
-
-    return when {
-        diff < 60000 -> "Ahora"
-        diff < 3600000 -> "${diff / 60000}m"
-        diff < 86400000 -> "${diff / 3600000}h"
-        else -> {
-            val sdf = SimpleDateFormat("dd/MM", Locale.getDefault())
-            sdf.format(Date(timestamp))
+        when {
+            diff < 60000 -> "Ahora"
+            diff < 3600000 -> "${diff / 60000}m"
+            diff < 86400000 -> "${diff / 3600000}h"
+            else -> {
+                val formatter = DateTimeFormatter.ofPattern("dd/MM").withZone(ZoneId.systemDefault())
+                formatter.format(instant)
+            }
         }
+    } catch (e: Exception) {
+        "00:00"
     }
 }

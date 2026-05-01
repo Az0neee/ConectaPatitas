@@ -2,242 +2,169 @@ package com.example.conectapatitas.data.repository
 
 import com.example.conectapatitas.data.model.Conversacion
 import com.example.conectapatitas.data.model.Mensaje
-import com.example.conectapatitas.data.supabase
+import com.example.conectapatitas.data.network.SupabaseClient.supabase
 import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.decodeRecord // Importación vital para arreglar el error
+import io.github.jan.supabase.realtime.postgresChangeFlow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
-import java.util.UUID
-import kotlin.coroutines.resume
+import kotlinx.coroutines.launch
 
 class ChatRepository {
 
-    /**
-     * Obtiene todas las conversaciones de un usuario
-     */
-    suspend fun obtenerConversaciones(usuarioId: String): List<Conversacion> =
-        suspendCancellableCoroutine { continuation ->
-            kotlinx.coroutines.runBlocking {
-                try {
-                    val response = supabase.postgrest.from("conversaciones")
-                        .select {
-                            filter {
-                                or {
-                                    eq("usuario1_id", usuarioId)
-                                    eq("usuario2_id", usuarioId)
-                                }
-                            }
-                        }
-                        .decodeList<Conversacion>()
-                    continuation.resume(response)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    continuation.resume(emptyList())
-                }
-            }
-        }
-
-    /**
-     * Obtiene todos los mensajes de una conversación ordenados por fecha
-     */
-    suspend fun obtenerMensajes(conversacionId: String): List<Mensaje> =
-        suspendCancellableCoroutine { continuation ->
-            kotlinx.coroutines.runBlocking {
-                try {
-                    val response = supabase.postgrest.from("mensajes")
-                        .select {
-                            filter { eq("conversacion_id", conversacionId) }
-                            order { ascending("created_at") }
-                        }
-                        .decodeList<Mensaje>()
-                    continuation.resume(response)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    continuation.resume(emptyList())
-                }
-            }
-        }
-
-    /**
-     * Envía un nuevo mensaje
-     */
-    suspend fun enviarMensaje(
-        conversacionId: String,
-        emisorId: String,
-        contenido: String
-    ): Boolean = suspendCancellableCoroutine { continuation ->
-        kotlinx.coroutines.runBlocking {
-            try {
-                val mensajeId = UUID.randomUUID().toString()
-                val timestamp = System.currentTimeMillis()
-
-                supabase.postgrest.from("mensajes").insert(
-                    mapOf(
-                        "id" to mensajeId,
-                        "conversacion_id" to conversacionId,
-                        "emisor_id" to emisorId,
-                        "contenido" to contenido,
-                        "leido" to false,
-                        "created_at" to java.time.Instant.now().toString()
-                    )
-                )
-                continuation.resume(true)
-            } catch (e: Exception) {
-                e.printStackTrace()
-                continuation.resume(false)
-            }
-        }
-    }
-
-    /**
-     * Crea o recupera una conversación entre dos usuarios para una mascota
-     */
-    suspend fun obtenerOCrearConversacion(
-        mascotaId: String,
-        usuario1Id: String,
-        usuario2Id: String
-    ): String = suspendCancellableCoroutine { continuation ->
-        kotlinx.coroutines.runBlocking {
-            try {
-                // Buscar si ya existe una conversación
-                val existing = supabase.postgrest.from("conversaciones")
-                    .select {
-                        filter {
-                            eq("mascota_id", mascotaId)
-                            or {
-                                eq("usuario1_id", usuario1Id)
-                                eq("usuario2_id", usuario1Id)
-                            }
+    suspend fun obtenerConversaciones(usuarioId: String): List<Conversacion> {
+        return try {
+            supabase.postgrest.from("chats")
+                .select {
+                    filter {
+                        or {
+                            eq("usuario_1_id", usuarioId)
+                            eq("usuario_2_id", usuarioId)
                         }
                     }
-                    .decodeSingle<Conversacion>()
-
-                continuation.resume(existing.id)
-            } catch (e: Exception) {
-                // No existe, crear nueva
-                try {
-                    val conversacionId = UUID.randomUUID().toString()
-                    supabase.postgrest.from("conversaciones").insert(
-                        mapOf(
-                            "id" to conversacionId,
-                            "mascota_id" to mascotaId,
-                            "usuario1_id" to usuario1Id,
-                            "usuario2_id" to usuario2Id,
-                            "ultimo_mensaje" to "",
-                            "ultima_actualizacion" to java.time.Instant.now().toString()
-                        )
-                    )
-                    continuation.resume(conversacionId)
-                } catch (e2: Exception) {
-                    e2.printStackTrace()
-                    continuation.resume("")
-                }
-            }
+                }.decodeList<Conversacion>()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyList()
         }
     }
 
-    /**
-     * Escucha mensajes en tiempo real usando Supabase Realtime
-     */
-    fun escucharMensajes(conversacionId: String): Flow<Mensaje> = callbackFlow {
-        val channel = supabase.channel("realtime:mensajes") {
-            filter("mensajes", "conversacion_id", "eq", conversacionId)
+    suspend fun obtenerMensajes(chatId: String): List<Mensaje> {
+        return try {
+            supabase.postgrest.from("mensajes")
+                .select {
+                    filter { eq("chat_id", chatId) }
+                    order(column = "creado_en", order = Order.ASCENDING)
+                }.decodeList<Mensaje>()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyList()
+        }
+    }
+
+    suspend fun enviarMensaje(chatId: String, emisorId: String, contenido: String): Boolean {
+        return try {
+            supabase.postgrest.from("mensajes").insert(
+                mapOf(
+                    "chat_id" to chatId,
+                    "emisor_id" to emisorId,
+                    "contenido" to contenido,
+                    "leido" to false
+                )
+            )
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    suspend fun obtenerOCrearConversacion(mascotaId: String, usuario1Id: String, usuario2Id: String): String {
+        return try {
+            val chatsDeMascota = supabase.postgrest.from("chats")
+                .select { filter { eq("mascota_id", mascotaId) } }
+                .decodeList<Conversacion>()
+
+            // Corregido: Usamos los nombres en formato camelCase de la Data Class de Kotlin
+            val chatExistente = chatsDeMascota.firstOrNull { chat ->
+                (chat.usuario1Id == usuario1Id && chat.usuario2Id == usuario2Id) ||
+                        (chat.usuario1Id == usuario2Id && chat.usuario2Id == usuario1Id)
+            }
+
+            if (chatExistente != null) return chatExistente.id
+
+            val nuevoChat = mapOf(
+                "mascota_id" to mascotaId,
+                "usuario_1_id" to usuario1Id,
+                "usuario_2_id" to usuario2Id
+            )
+
+            val resultadoInsert = supabase.postgrest.from("chats")
+                .insert(nuevoChat) { select() }
+                .decodeSingle<Conversacion>()
+
+            resultadoInsert.id
+        } catch (e: Exception) {
+            e.printStackTrace()
+            ""
+        }
+    }
+
+    fun escucharMensajes(chatId: String): Flow<Mensaje> = callbackFlow {
+        val canal = supabase.channel("chat-$chatId")
+        val cambios = canal.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "mensajes"
+            filter = "chat_id=eq.$chatId"
         }
 
-        channel.subscribe { message ->
-            when (message) {
-                is io.github.jan.supabase.realtime.PostgresChangeFilterType.POSTGRES_CHANGES -> {
-                    // Nuevo mensaje insertado
-                    val nuevaData = message.newRecord
-                    trySend(nuevaData.decode<Mensaje>())
-                }
-                else -> {}
+        val job = launch {
+            cambios.collect { accion ->
+                trySend(accion.decodeRecord<Mensaje>()) // El import de arriba soluciona este error
             }
         }
+
+        // Corregido: subscribe() es una función suspendida, debe ir dentro de un launch
+        launch { canal.subscribe() }
 
         awaitClose {
-            channel.unsubscribe()
+            launch { canal.unsubscribe() }
+            job.cancel()
         }
     }
 
-    /**
-     * Escucha cambios en las conversaciones (último mensaje)
-     */
     fun escucharConversaciones(usuarioId: String): Flow<Conversacion> = callbackFlow {
-        val channel = supabase.channel("realtime:conversaciones") {
-            filter("conversaciones", "usuario1_id", "eq", usuarioId)
+        val canal = supabase.channel("mis-chats-$usuarioId")
+        val cambios = canal.postgresChangeFlow<PostgresAction.Update>(schema = "public") {
+            table = "chats"
         }
 
-        channel.subscribe { message ->
-            when (message) {
-                is io.github.jan.supabase.realtime.PostgresChangeFilterType.POSTGRES_CHANGES -> {
-                    val nuevaData = message.newRecord
-                    trySend(nuevaData.decode<Conversacion>())
+        val job = launch {
+            cambios.collect { accion ->
+                val chatActualizado = accion.decodeRecord<Conversacion>()
+                // Corregido: Usando camelCase
+                if (chatActualizado.usuario1Id == usuarioId || chatActualizado.usuario2Id == usuarioId) {
+                    trySend(chatActualizado)
                 }
-                else -> {}
             }
         }
 
+        launch { canal.subscribe() }
+
         awaitClose {
-            channel.unsubscribe()
+            launch { canal.unsubscribe() }
+            job.cancel()
         }
     }
 
-    /**
-     * Marca un mensaje como leído
-     */
-    suspend fun marcarMensajeLeido(mensajeId: String): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            kotlinx.coroutines.runBlocking {
-                try {
-                    supabase.postgrest.from("mensajes")
-                        .update({ eq("id", mensajeId) }) {
-                            set("leido", true)
-                        }
-                    continuation.resume(true)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    continuation.resume(false)
-                }
-            }
+    suspend fun marcarMensajeLeido(mensajeId: String): Boolean {
+        return try {
+            supabase.postgrest.from("mensajes").update({ set("leido", true) }) { filter { eq("id", mensajeId) } }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
         }
+    }
 
-    /**
-     * Obtiene los datos del usuario por ID (para mostrar nombre en el chat)
-     */
-    suspend fun obtenerUsuarioPorId(usuarioId: String): Map<String, Any>? =
-        suspendCancellableCoroutine { continuation ->
-            kotlinx.coroutines.runBlocking {
-                try {
-                    val response = supabase.postgrest.from("usuarios")
-                        .select { filter { eq("id", usuarioId) } }
-                        .decodeSingle<Map<String, Any>>()
-                    continuation.resume(response)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    continuation.resume(null)
-                }
-            }
+    suspend fun obtenerUsuarioPorId(usuarioId: String): Map<String, Any>? {
+        return try {
+            supabase.postgrest.from("perfiles").select { filter { eq("id", usuarioId) } }.decodeSingle<Map<String, Any>>()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
         }
+    }
 
-    /**
-     * Obtiene los datos de la mascota por ID (para mostrar en el chat)
-     */
-    suspend fun obtenerMascotaPorId(mascotaId: String): Map<String, Any>? =
-        suspendCancellableCoroutine { continuation ->
-            kotlinx.coroutines.runBlocking {
-                try {
-                    val response = supabase.postgrest.from("mascotas")
-                        .select { filter { eq("id", mascotaId) } }
-                        .decodeSingle<Map<String, Any>>()
-                    continuation.resume(response)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    continuation.resume(null)
-                }
-            }
+    suspend fun obtenerMascotaPorId(mascotaId: String): Map<String, Any>? {
+        return try {
+            supabase.postgrest.from("mascotas").select { filter { eq("id", mascotaId) } }.decodeSingle<Map<String, Any>>()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
         }
+    }
 }

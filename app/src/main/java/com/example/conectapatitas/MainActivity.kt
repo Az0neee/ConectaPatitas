@@ -9,7 +9,7 @@ import com.example.conectapatitas.ui.theme.ConectaPatitasTheme
 import com.example.conectapatitas.ui.screens.PantallaPrincipal
 import com.example.conectapatitas.ui.screens.PantallaLogin
 import com.example.conectapatitas.ui.screens.PantallaRegistro
-import com.example.conectapatitas.data.repository.AuthRepository
+import com.example.conectapatitas.data.repository.SupabaseAuthRepository // Importación actualizada
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,8 +18,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             ConectaPatitasTheme {
-                // Quitamos el Scaffold y el Box que estaban sobrando aquí
-                val authRepository = remember { AuthRepository() }
+                // Cambiado al nuevo repositorio
+                val authRepository = remember { SupabaseAuthRepository() }
 
                 var rutaPantalla by remember {
                     mutableStateOf(if (authRepository.usuarioActual() != null) "principal" else "login")

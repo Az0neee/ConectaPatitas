@@ -1,28 +1,27 @@
 package com.example.conectapatitas.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.conectapatitas.data.repository.AuthRepository
 import kotlinx.coroutines.launch
+import com.example.conectapatitas.data.repository.SupabaseAuthRepository // Importación actualizada
 
 @Composable
-fun PantallaLogin(onLoginExitoso: () -> Unit, onIrARegistro: () -> Unit) { // ¡NUEVO PARÁMETRO!
+fun PantallaLogin(onLoginExitoso: () -> Unit, onIrARegistro: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var mensajeError by remember { mutableStateOf("") }
     var cargando by remember { mutableStateOf(false) }
 
-    val authRepository = remember { AuthRepository() }
+    // Cambiado al nuevo repositorio
+    val authRepository = remember { SupabaseAuthRepository() }
     val coroutineScope = rememberCoroutineScope()
 
     Column(
@@ -91,7 +90,7 @@ fun PantallaLogin(onLoginExitoso: () -> Unit, onIrARegistro: () -> Unit) { // ¡
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ¡MODIFICADO! Botón para ir a crear cuenta
+        // Botón para ir a crear cuenta
         TextButton(onClick = { onIrARegistro() }) {
             Text("¿No tienes cuenta? Regístrate aquí")
         }

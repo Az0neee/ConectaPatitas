@@ -24,7 +24,6 @@ import com.example.conectapatitas.data.model.Mascota
 
 @Composable
 fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
-    // Variable para controlar si el menú de los 3 puntitos está abierto
     var menuExpandido by remember { mutableStateOf(false) }
 
     Card(
@@ -36,10 +35,11 @@ fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
     ) {
         Column {
-            // 1. ESPACIO PARA LA FOTO + BOTÓN DE OPCIONES
+            // 1. ESPACIO PARA LA FOTO
             Box(modifier = Modifier.fillMaxWidth()) {
                 AsyncImage(
-                    model = mascota.fotosUrl.firstOrNull() ?: "https://loremflickr.com/600/400/dog,cat",
+                    // CORRECCIÓN: 'fotosUrl.firstOrNull()' cambiado por 'fotoUrl'
+                    model = mascota.fotoUrl ?: "https://loremflickr.com/600/400/dog,cat",
                     contentDescription = "Foto de ${mascota.nombre}",
                     modifier = Modifier
                         .fillMaxWidth()
@@ -47,27 +47,21 @@ fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
                     contentScale = ContentScale.Crop
                 )
 
-                // Los 3 puntitos arriba a la derecha
                 Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                     IconButton(
                         onClick = { menuExpandido = true },
-                        // Le ponemos un fondo semitransparente oscuro para que se vea bien en fotos claras
                         modifier = Modifier.background(Color.Black.copy(alpha = 0.4f), shape = CircleShape).size(36.dp)
                     ) {
                         Icon(Icons.Default.MoreVert, contentDescription = "Opciones", tint = Color.White)
                     }
 
-                    // El Menú que se abre al tocar los puntitos
                     DropdownMenu(
                         expanded = menuExpandido,
                         onDismissRequest = { menuExpandido = false }
                     ) {
                         DropdownMenuItem(
                             text = { Text("Reportar publicación", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                menuExpandido = false
-                                /* Aquí irá la lógica para enviar el reporte a la base de datos */
-                            },
+                            onClick = { menuExpandido = false },
                             leadingIcon = {
                                 Icon(Icons.Default.Report, contentDescription = "Reportar", tint = MaterialTheme.colorScheme.error)
                             }
@@ -76,7 +70,7 @@ fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
                 }
             }
 
-            // 2. BARRA DE ACCIONES (Like, Chat, Compartir)
+            // 2. BARRA DE ACCIONES
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -106,7 +100,8 @@ fun TarjetaMascota(mascota: Mascota, alHacerClic: () -> Unit) {
             // 3. TEXTOS Y DESCRIPCIÓN
             Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 Text(
-                    text = "${mascota.nombre} • ${mascota.raza}",
+                    // Usamos especie y raza para el título
+                    text = "${mascota.nombre} • ${mascota.especie}",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )

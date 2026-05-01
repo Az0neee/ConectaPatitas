@@ -12,8 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.conectapatitas.data.repository.AuthRepository
 import kotlinx.coroutines.launch
+import com.example.conectapatitas.data.repository.SupabaseAuthRepository // Importación actualizada
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,7 +28,8 @@ fun PantallaRegistro(onRegistroExitoso: () -> Unit, onVolver: () -> Unit) {
     var cargando by remember { mutableStateOf(false) }
     var mensajeError by remember { mutableStateOf("") }
 
-    val authRepository = remember { AuthRepository() }
+    // Cambiado al nuevo repositorio
+    val authRepository = remember { SupabaseAuthRepository() }
     val coroutineScope = rememberCoroutineScope()
 
     Scaffold(

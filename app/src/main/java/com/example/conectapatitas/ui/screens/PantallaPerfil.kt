@@ -20,8 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.conectapatitas.data.repository.AuthRepository
-import kotlinx.coroutines.launch // Importante para las corrutinas
+import kotlinx.coroutines.launch
+import com.example.conectapatitas.data.repository.SupabaseAuthRepository // Importación actualizada
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,8 +30,9 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     var mostrarDialogoSalir by remember { mutableStateOf(false) }
     var mostrarDialogoEditar by remember { mutableStateOf(false) }
 
-    val authRepository = remember { AuthRepository() }
-    val coroutineScope = rememberCoroutineScope() // Este es el que usaremos abajo
+    // Cambiado al nuevo repositorio de Supabase
+    val authRepository = remember { SupabaseAuthRepository() }
+    val coroutineScope = rememberCoroutineScope()
 
     var nombreUsuario by remember { mutableStateOf("Cargando...") }
     var biografia by remember { mutableStateOf("Amante de los animales 🐶🐱") }
@@ -42,10 +43,12 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     var nuevoNombreTemp by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
+        // La lectura del diccionario se mantiene igual ya que lo configuramos
+        // en SupabaseAuthRepository para devolver un Map<String, Any>
         val datos = authRepository.obtenerDatosUsuario()
         if (datos != null) {
             nombreUsuario = datos["nombre"] as? String ?: "Usuario"
-            biografia = datos["biografia"] as? String ?: "Amante de los animales 🐶🐱"
+            biografia = datos["biografia"] as? String ?: "Amante de los animales \uD83D\uDC36\uD83D\uDC31"
             val ciudad = datos["ciudad"] as? String ?: ""
             val region = datos["region"] as? String ?: ""
             if (ciudad.isNotEmpty()) ubicacion = "📍 $ciudad, $region"
@@ -98,11 +101,16 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 },
                 confirmButton = {
                     Button(onClick = {
-                        // USAMOS EL COROUTINE SCOPE CORRECTAMENTE
                         coroutineScope.launch {
-                            authRepository.actualizarBiografia(nuevaBioTemp)
-                            biografia = nuevaBioTemp
-                            nombreUsuario = nuevoNombreTemp
+                            // Primero actualizamos los datos en la base de datos
+                            val exitoBio = authRepository.actualizarBiografia(nuevaBioTemp)
+                            val exitoNombre = authRepository.actualizarNombre(nuevoNombreTemp)
+
+                            // Si se actualizaron correctamente, actualizamos la UI
+                            if (exitoBio && exitoNombre) {
+                                biografia = nuevaBioTemp
+                                nombreUsuario = nuevoNombreTemp
+                            }
                             mostrarDialogoEditar = false
                         }
                     }) { Text("Guardar") }
@@ -117,8 +125,11 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 text = { Text("¿Seguro que quieres salir?") },
                 confirmButton = {
                     TextButton(onClick = {
-                        authRepository.cerrarSesion()
-                        onCerrarSesion()
+                        coroutineScope.launch {
+                            // Hacemos el signOut de forma asíncrona
+                            authRepository.cerrarSesion()
+                            onCerrarSesion()
+                        }
                     }) { Text("Sí, salir", color = Color.Red) }
                 },
                 dismissButton = { TextButton(onClick = { mostrarDialogoSalir = false }) { Text("Cancelar") } }

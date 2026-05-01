@@ -1,6 +1,5 @@
 package com.example.conectapatitas.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,14 +20,18 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.conectapatitas.data.model.Mensaje
 import com.example.conectapatitas.data.repository.ChatRepository
+// IMPORTACIÓN CLAVE:
+import com.example.conectapatitas.data.network.SupabaseClient.supabase
+import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.*
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaChatIndividual(
-    conversacionId: String,
+    chatId: String, // Cambiado de 'conversacionId' a 'chatId' para que coincida con PantallaPrincipal
     mascotaId: String,
     onVolver: () -> Unit
 ) {
@@ -41,26 +44,26 @@ fun PantallaChatIndividual(
     var usuarioNombre by remember { mutableStateOf("Usuario") }
     var fotoMascota by remember { mutableStateOf<String?>(null) }
 
-    val usuarioActualId = com.example.conectapatitas.data.supabase.auth.currentUserOrNull()?.id ?: ""
+    // Usamos la importación correcta de supabase
+    val usuarioActualId = supabase.auth.currentUserOrNull()?.id ?: ""
 
     // Cargar mensajes iniciales y datos
-    LaunchedEffect(conversacionId) {
-        mensajes = chatRepository.obtenerMensajes(conversacionId)
+    LaunchedEffect(chatId) {
+        mensajes = chatRepository.obtenerMensajes(chatId)
 
-        // Obtener datos de la mascota
+        // Obtener datos de la mascota (En Supabase la columna es 'foto_url' como String)
         val mascotaData = chatRepository.obtenerMascotaPorId(mascotaId)
-        val fotosUrl = mascotaData?.get("fotos_url") as? List<String>
-        fotoMascota = fotosUrl?.firstOrNull()
+        fotoMascota = mascotaData?.get("foto_url") as? String
 
         // Obtener nombre del otro usuario
-        val conversacionData = chatRepository.obtenerConversaciones(usuarioActualId)
-            .find { it.id == conversacionId }
+        val conversaciones = chatRepository.obtenerConversaciones(usuarioActualId)
+        val estaConversacion = conversaciones.find { it.id == chatId }
 
-        if (conversacionData != null) {
-            val otroUsuarioId = if (conversacionData.usuario1Id == usuarioActualId) {
-                conversacionData.usuario2Id
+        if (estaConversacion != null) {
+            val otroUsuarioId = if (estaConversacion.usuario1Id == usuarioActualId) {
+                estaConversacion.usuario2Id
             } else {
-                conversacionData.usuario1Id
+                estaConversacion.usuario1Id
             }
             val usuarioData = chatRepository.obtenerUsuarioPorId(otroUsuarioId)
             usuarioNombre = usuarioData?.get("nombre") as? String ?: "Usuario"
@@ -68,11 +71,10 @@ fun PantallaChatIndividual(
     }
 
     // Escuchar mensajes en tiempo real
-    LaunchedEffect(conversacionId) {
-        chatRepository.escucharMensajes(conversacionId).collect { nuevoMensaje ->
+    LaunchedEffect(chatId) {
+        chatRepository.escucharMensajes(chatId).collect { nuevoMensaje ->
             if (nuevoMensaje.id !in mensajes.map { it.id }) {
                 mensajes = mensajes + nuevoMensaje
-                // Scroll al último mensaje
                 if (mensajes.isNotEmpty()) {
                     listState.animateScrollToItem(mensajes.lastIndex)
                 }
@@ -85,7 +87,6 @@ fun PantallaChatIndividual(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Foto pequeña de la mascota
                         if (fotoMascota != null) {
                             AsyncImage(
                                 model = fotoMascota,
@@ -96,55 +97,34 @@ fun PantallaChatIndividual(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = usuarioNombre,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                        }
+                        Text(text = usuarioNombre, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onVolver) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                }
             )
         },
         bottomBar = {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                tonalElevation = 8.dp
-            ) {
+            Surface(modifier = Modifier.fillMaxWidth(), tonalElevation = 8.dp) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(8.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     OutlinedTextField(
                         value = mensajeTexto,
                         onValueChange = { mensajeTexto = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
-                        placeholder = { Text("Escribe un mensaje...") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
-                        ),
-                        maxLines = 4
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        placeholder = { Text("Escribe un mensaje...") }
                     )
                     IconButton(
                         onClick = {
                             if (mensajeTexto.isNotBlank()) {
                                 coroutineScope.launch {
                                     chatRepository.enviarMensaje(
-                                        conversacionId = conversacionId,
+                                        chatId = chatId, // Usando chatId
                                         emisorId = usuarioActualId,
                                         contenido = mensajeTexto.trim()
                                     )
@@ -154,107 +134,65 @@ fun PantallaChatIndividual(
                         },
                         enabled = mensajeTexto.isNotBlank()
                     ) {
-                        Icon(
-                            Icons.Default.Send,
-                            contentDescription = "Enviar",
-                            tint = if (mensajeTexto.isNotBlank()) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.Gray
-                            }
-                        )
+                        Icon(Icons.Default.Send, contentDescription = "Enviar")
                     }
                 }
             }
         }
     ) { paddingValues ->
-        if (mensajes.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "Inicia la conversación con ${usuarioNombre}",
-                    color = Color.Gray
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 8.dp),
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                items(mensajes, key = { it.id }) { mensaje ->
-                    val esMiMensaje = mensaje.emisorId == usuarioActualId
-                    BurbujaMensaje(
-                        mensaje = mensaje,
-                        esEnviado = esMiMensaje
-                    )
-                }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 8.dp),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            items(mensajes, key = { it.id }) { mensaje ->
+                val esMiMensaje = mensaje.emisorId == usuarioActualId
+                BurbujaMensaje(mensaje = mensaje, esEnviado = esMiMensaje)
             }
         }
     }
 }
 
 @Composable
-fun BurbujaMensaje(
-    mensaje: Mensaje,
-    esEnviado: Boolean
-) {
+fun BurbujaMensaje(mensaje: Mensaje, esEnviado: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (esEnviado) Arrangement.End else Arrangement.Start
     ) {
         Surface(
             shape = RoundedCornerShape(
-                topStart = 12.dp,
-                topEnd = 12.dp,
+                topStart = 12.dp, topEnd = 12.dp,
                 bottomStart = if (esEnviado) 12.dp else 4.dp,
                 bottomEnd = if (esEnviado) 4.dp else 12.dp
             ),
-            color = if (esEnviado) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.secondaryContainer
-            },
+            color = if (esEnviado) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier.widthIn(max = 280.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(12.dp)
-            ) {
-                Text(
-                    text = mensaje.contenido,
-                    color = if (esEnviado) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    },
-                    fontSize = 15.sp
-                )
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(text = mensaje.contenido, fontSize = 15.sp)
                 Spacer(modifier = Modifier.height(4.dp))
+                // Cambiado para manejar el String ISO de Supabase
                 Text(
                     text = formatHoraMensaje(mensaje.timestamp),
-                    color = if (esEnviado) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
-                    },
                     fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.End)
+                    modifier = Modifier.align(Alignment.End),
+                    style = MaterialTheme.typography.labelSmall
                 )
             }
         }
     }
 }
 
-private fun formatHoraMensaje(timestamp: Long): String {
-    if (timestamp == 0L) return ""
-    val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-    return sdf.format(Date(timestamp))
+// NUEVA FUNCIÓN DE FORMATEO (Arregla el error String vs Long)
+private fun formatHoraMensaje(fechaIso: String): String {
+    if (fechaIso.isBlank()) return ""
+    return try {
+        val instant = Instant.parse(fechaIso)
+        val formatter = DateTimeFormatter.ofPattern("HH:mm")
+            .withZone(ZoneId.systemDefault())
+        formatter.format(instant)
+    } catch (e: Exception) {
+        ""
+    }
 }
