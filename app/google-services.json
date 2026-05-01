@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "656277774545",
+    "project_id": "conecta-patitas-9609b",
+    "storage_bucket": "conecta-patitas-9609b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:656277774545:android:5535c642448174dca725f0",
+        "android_client_info": {
+          "package_name": "com.example.conectapatitas"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBgYhNkKI6pt93he1vslw7eHglrJvON-0A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
