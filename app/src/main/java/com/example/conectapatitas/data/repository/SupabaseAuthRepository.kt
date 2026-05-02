@@ -1,27 +1,69 @@
 package com.example.conectapatitas.data.repository
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
 import com.example.conectapatitas.data.network.SupabaseClient.supabase
-import com.example.conectapatitas.data.model.Mascota // Importamos Mascota para leer las fotos
+import com.example.conectapatitas.data.model.Mascota
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.gotrue.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
+// IMPORTACIÓN PARA SUBIR FOTOS
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-
-// --- NUEVA IMPORTACIÓN PARA EL CÓDIGO DE 6 DÍGITOS ---
 import io.github.jan.supabase.gotrue.OtpType
+import java.io.ByteArrayOutputStream
 
-// 1. CREAMOS ESTA CLASE PARA EVITAR EL ERROR DE "Map<String, Any>" AL LEER EL PERFIL
+// 1. AÑADIMOS EL AVATAR A LA CLASE DE LECTURA
 @Serializable
 data class PerfilData(
     val nombre: String? = null,
     val biografia: String? = null,
     val ciudad: String? = null,
-    val region: String? = null
+    val region: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null // Añadido para la foto
 )
 
 class SupabaseAuthRepository {
+
+    // =========================================================
+    // COMPRESOR DE IMÁGENES PARA PERFIL
+    // =========================================================
+    private fun comprimirAvatar(context: Context, uri: Uri): ByteArray? {
+        return try {
+            val inputStream = context.contentResolver.openInputStream(uri)
+            val bitmapOriginal = BitmapFactory.decodeStream(inputStream)
+            inputStream?.close()
+
+            if (bitmapOriginal == null) return null
+
+            // Reducimos al tamaño ideal para un avatar (512px)
+            val maxDimension = 512f
+            val width = bitmapOriginal.width
+            val height = bitmapOriginal.height
+
+            val scaledBitmap = if (width > maxDimension || height > maxDimension) {
+                val scale = minOf(maxDimension / width, maxDimension / height)
+                val matrix = Matrix().apply { postScale(scale, scale) }
+                Bitmap.createBitmap(bitmapOriginal, 0, 0, width, height, matrix, true)
+            } else {
+                bitmapOriginal
+            }
+
+            val outputStream = ByteArrayOutputStream()
+            // Formato JPEG al 70% para ahorrar muchísimo espacio sin perder calidad visual
+            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 70, outputStream)
+            outputStream.toByteArray()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
 
     suspend fun registrarUsuarioCompleto(
         email: String,
@@ -32,17 +74,14 @@ class SupabaseAuthRepository {
         ciudad: String
     ): Boolean {
         return try {
-            // 1. Crear cuenta en Supabase Auth
             supabase.auth.signUpWith(Email) {
                 this.email = email
                 this.password = pass
-                // Le pasamos el nombre al Trigger SQL
                 data = buildJsonObject {
                     put("nombre", nombre)
                 }
             }
 
-            // 2. Guardar el resto de los datos en la tabla pública 'perfiles'
             val userId = supabase.auth.currentUserOrNull()?.id
             if (userId != null) {
                 supabase.postgrest.from("perfiles").update(
@@ -95,14 +134,15 @@ class SupabaseAuthRepository {
         return try {
             val perfil = supabase.postgrest.from("perfiles")
                 .select { filter { eq("id", userId) } }
-                .decodeSingle<PerfilData>() // Descargamos seguro
+                .decodeSingle<PerfilData>()
 
-            // Lo devolvemos como Map para no romper tu PantallaPerfil
+            // Devolvemos los datos, incluyendo la foto de perfil
             mapOf(
                 "nombre" to (perfil.nombre ?: "Usuario"),
                 "biografia" to (perfil.biografia ?: "Amante de los animales \uD83D\uDC36\uD83D\uDC31"),
                 "ciudad" to (perfil.ciudad ?: ""),
-                "region" to (perfil.region ?: "")
+                "region" to (perfil.region ?: ""),
+                "avatar_url" to (perfil.avatarUrl ?: "") // Añadido para mostrar en el perfil
             )
         } catch (e: Exception) {
             println("DEBUG_AUTH: Error al obtener datos de perfil -> ${e.message}")
@@ -141,7 +181,6 @@ class SupabaseAuthRepository {
         }
     }
 
-    // --- ¡AQUÍ ESTÁ LA SOLUCIÓN DEL ERROR FATAL! ---
     suspend fun obtenerFotosMisMascotas(): List<String> {
         val userId = usuarioActual()?.id ?: return emptyList()
         return try {
@@ -149,7 +188,6 @@ class SupabaseAuthRepository {
                 .select { filter { eq("id_publicador", userId) } }
                 .decodeList<Mascota>()
 
-            // Como ahora es una lista de fotos, extraemos la primera foto de cada mascota
             response.mapNotNull { it.fotosUrl.firstOrNull() }
         } catch (e: Exception) {
             println("DEBUG_AUTH: Error al obtener mis fotos -> ${e.message}")
@@ -157,10 +195,6 @@ class SupabaseAuthRepository {
             emptyList()
         }
     }
-
-    // =========================================================
-    // NUEVAS FUNCIONES PARA LA RECUPERACIÓN DE CONTRASEÑA
-    // =========================================================
 
     suspend fun enviarCodigoRecuperacion(email: String): Boolean {
         return try {
@@ -187,6 +221,52 @@ class SupabaseAuthRepository {
             println("DEBUG_AUTH: Error al verificar OTP o cambiar pass -> ${e.message}")
             e.printStackTrace()
             false
+        }
+    }
+
+    // =========================================================
+    // NUEVAS FUNCIONES: SEGURIDAD Y FOTO DE PERFIL
+    // =========================================================
+
+    suspend fun actualizarContrasena(nuevaContrasena: String): Boolean {
+        return try {
+            // Supabase permite actualizar la contraseña del usuario logueado directamente
+            supabase.auth.modifyUser {
+                password = nuevaContrasena
+            }
+            true
+        } catch (e: Exception) {
+            println("DEBUG_AUTH: Error al cambiar contraseña -> ${e.message}")
+            e.printStackTrace()
+            false
+        }
+    }
+
+    suspend fun subirFotoPerfil(context: Context, uri: Uri): String? {
+        return try {
+            val userId = supabase.auth.currentUserOrNull()?.id ?: return null
+
+            // USAMOS EL COMPRESOR AQUÍ PARA AHORRAR ESPACIO
+            val bytesComprimidos = comprimirAvatar(context, uri) ?: return null
+
+            // IMPORTANTE: Asegúrate de tener creado un bucket llamado "avatares" en Supabase Storage
+            val storage = supabase.storage.from("avatares")
+            val fileName = "${userId}.jpg" // Sobreescribe la foto anterior si ya tenía una
+
+            storage.upload(fileName, bytesComprimidos, upsert = true)
+            val urlPublica = storage.publicUrl(fileName)
+
+            // Actualizamos la URL en tu tabla "perfiles" usando JSON seguro
+            val updateBody = buildJsonObject {
+                put("avatar_url", urlPublica)
+            }
+            supabase.postgrest.from("perfiles").update(updateBody) { filter { eq("id", userId) } }
+
+            return urlPublica
+        } catch (e: Exception) {
+            println("DEBUG_AUTH: Error al subir avatar -> ${e.message}")
+            e.printStackTrace()
+            null
         }
     }
 }

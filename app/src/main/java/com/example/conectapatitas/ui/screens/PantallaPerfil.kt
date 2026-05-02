@@ -1,13 +1,26 @@
 package com.example.conectapatitas.ui.screens
 
-import androidx.activity.compose.BackHandler // IMPORTANTE: Interceptor del botón Atrás
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -15,223 +28,595 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import kotlinx.coroutines.launch
+import com.example.conectapatitas.data.model.Mascota
+import com.example.conectapatitas.data.network.SupabaseClient.supabase
 import com.example.conectapatitas.data.repository.SupabaseAuthRepository
+import com.example.conectapatitas.data.repository.SupabaseMascotaRepository
+import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
-@OptIn(ExperimentalMaterial3Api::class)
+enum class VistaConfig {
+    NINGUNA, MENU_PRINCIPAL, EDITAR_PERFIL, SEGURIDAD
+}
+
 @Composable
 fun PantallaPerfil(onCerrarSesion: () -> Unit) {
-    var mostrandoConfiguracion by remember { mutableStateOf(false) }
+    var vistaActual by remember { mutableStateOf(VistaConfig.NINGUNA) }
     var mostrarDialogoSalir by remember { mutableStateOf(false) }
-    var mostrarDialogoEditar by remember { mutableStateOf(false) }
+
+    var mascotaSeleccionada by remember { mutableStateOf<Mascota?>(null) }
+    var mascotaAEditar by remember { mutableStateOf<Mascota?>(null) }
 
     val authRepository = remember { SupabaseAuthRepository() }
+    val mascotaRepository = remember { SupabaseMascotaRepository() }
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var nombreUsuario by remember { mutableStateOf("Cargando...") }
     var biografia by remember { mutableStateOf("Amante de los animales 🐶🐱") }
     var ubicacion by remember { mutableStateOf("") }
-    var misPublicaciones by remember { mutableStateOf<List<String>>(emptyList()) }
+    var avatarUrl by remember { mutableStateOf<String?>(null) }
 
-    var nuevaBioTemp by remember { mutableStateOf("") }
-    var nuevoNombreTemp by remember { mutableStateOf("") }
+    var misMascotas by remember { mutableStateOf<List<Mascota>>(emptyList()) }
 
-    // --- GUARDIÁN DEL BOTÓN ATRÁS PARA EL PERFIL ---
-    // Solo se activa si la configuración está abierta
-    BackHandler(enabled = mostrandoConfiguracion) {
-        if (mostrarDialogoEditar) {
-            mostrarDialogoEditar = false // Cierra el cuadro de editar
-        } else if (mostrarDialogoSalir) {
-            mostrarDialogoSalir = false // Cierra el cuadro de salir
-        } else {
-            mostrandoConfiguracion = false // Vuelve a la vista normal de perfil
+    // --- VARIABLES PULL-TO-REFRESH ---
+    var cargandoPerfil by remember { mutableStateOf(false) }
+    var pullDesplazamiento by remember { mutableStateOf(0f) }
+    val limiteRecarga = 150f
+
+    BackHandler(enabled = vistaActual != VistaConfig.NINGUNA || mascotaSeleccionada != null || mascotaAEditar != null) {
+        if (mascotaAEditar != null) mascotaAEditar = null
+        else if (mostrarDialogoSalir) mostrarDialogoSalir = false
+        else if (mascotaSeleccionada != null) mascotaSeleccionada = null
+        else if (vistaActual == VistaConfig.EDITAR_PERFIL || vistaActual == VistaConfig.SEGURIDAD) vistaActual = VistaConfig.MENU_PRINCIPAL
+        else vistaActual = VistaConfig.NINGUNA
+    }
+
+    val recargarPerfilCompleto = {
+        cargandoPerfil = true
+        coroutineScope.launch {
+            val datos = authRepository.obtenerDatosUsuario()
+            if (datos != null) {
+                nombreUsuario = datos["nombre"] as? String ?: "Usuario"
+                biografia = datos["biografia"] as? String ?: "Amante de los animales \uD83D\uDC36\uD83D\uDC31"
+                avatarUrl = datos["avatar_url"] as? String
+                val ciudad = datos["ciudad"] as? String ?: ""
+                val region = datos["region"] as? String ?: ""
+                if (ciudad.isNotEmpty()) ubicacion = "📍 $ciudad, $region"
+            }
+
+            val miId = supabase.auth.currentUserOrNull()?.id
+            if (miId != null) {
+                val todasLasMascotas = mascotaRepository.obtenerTodasLasMascotas()
+                misMascotas = todasLasMascotas.filter { it.idPublicador == miId }
+            }
+            cargandoPerfil = false
+            pullDesplazamiento = 0f
         }
     }
 
     LaunchedEffect(Unit) {
-        val datos = authRepository.obtenerDatosUsuario()
-        if (datos != null) {
-            nombreUsuario = datos["nombre"] as? String ?: "Usuario"
-            biografia = datos["biografia"] as? String ?: "Amante de los animales \uD83D\uDC36\uD83D\uDC31"
-            val ciudad = datos["ciudad"] as? String ?: ""
-            val region = datos["region"] as? String ?: ""
-            if (ciudad.isNotEmpty()) ubicacion = "📍 $ciudad, $region"
-        } else {
-            nombreUsuario = "Usuario"
+        if (misMascotas.isEmpty()) {
+            recargarPerfilCompleto()
         }
-        misPublicaciones = authRepository.obtenerFotosMisMascotas()
     }
 
-    if (mostrandoConfiguracion) {
-        // --- VISTA CONFIGURACIÓN ---
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("Configuración", fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = { mostrandoConfiguracion = false }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
-                        }
-                    }
-                )
+    // --- MOTOR TÁCTIL (EFECTO LIGA) ---
+    val conexionScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (pullDesplazamiento > 0f && available.y < 0f) {
+                    pullDesplazamiento = maxOf(0f, pullDesplazamiento + (available.y * 0.5f))
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
             }
-        ) { paddingValues ->
-            Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
-                ListItem(
-                    headlineContent = { Text("Editar Perfil") },
-                    leadingContent = { Icon(Icons.Default.Edit, null) },
-                    modifier = Modifier.clickable {
-                        nuevaBioTemp = biografia
-                        nuevoNombreTemp = nombreUsuario
-                        mostrarDialogoEditar = true
-                    }
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                ListItem(
-                    headlineContent = { Text("Cerrar Sesión", color = Color.Red, fontWeight = FontWeight.Bold) },
-                    leadingContent = { Icon(Icons.Default.ExitToApp, null, tint = Color.Red) },
-                    modifier = Modifier.clickable { mostrarDialogoSalir = true }
-                )
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && !cargandoPerfil) {
+                    pullDesplazamiento += available.y * 0.5f
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullDesplazamiento > limiteRecarga && !cargandoPerfil) {
+                    recargarPerfilCompleto()
+                } else {
+                    pullDesplazamiento = 0f
+                }
+                return Velocity.Zero
             }
         }
+    }
 
-        if (mostrarDialogoEditar) {
-            AlertDialog(
-                onDismissRequest = { mostrarDialogoEditar = false },
-                title = { Text("Editar Perfil") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = nuevoNombreTemp, onValueChange = { nuevoNombreTemp = it }, label = { Text("Nombre") })
-                        OutlinedTextField(value = nuevaBioTemp, onValueChange = { nuevaBioTemp = it }, label = { Text("Biografía") })
-                    }
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        coroutineScope.launch {
-                            val exitoBio = authRepository.actualizarBiografia(nuevaBioTemp)
-                            val exitoNombre = authRepository.actualizarNombre(nuevoNombreTemp)
-                            if (exitoBio && exitoNombre) {
-                                biografia = nuevaBioTemp
-                                nombreUsuario = nuevoNombreTemp
-                            }
-                            mostrarDialogoEditar = false
-                        }
-                    }) { Text("Guardar") }
-                }
+    // --- ANIMACIONES DEL REFRESH ---
+    val mostrarBolita = cargandoPerfil
+    val offsetYDestinoIndicador = when {
+        mostrarBolita -> 16.dp
+        pullDesplazamiento > 0f -> {
+            val progreso = minOf(1f, pullDesplazamiento / limiteRecarga)
+            (-60 + (progreso * 76)).dp
+        }
+        else -> (-60).dp
+    }
+    val offsetYDestinoLista = when {
+        mostrarBolita -> 0.dp
+        pullDesplazamiento > 0f -> {
+            val progreso = minOf(1f, pullDesplazamiento / limiteRecarga)
+            (progreso * 60).dp
+        }
+        else -> 0.dp
+    }
+
+    val offsetYAnimadoIndicador by animateDpAsState(targetValue = offsetYDestinoIndicador, animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "animacion_recarga")
+    val desplazamientoListaAnimado by animateDpAsState(targetValue = offsetYDestinoLista, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow), label = "animacion_lista")
+
+
+    // ========================================================
+    // GESTIÓN DE PANTALLAS
+    // ========================================================
+    if (mascotaAEditar != null) {
+        PantallaEditarPublicacion(mascota = mascotaAEditar!!, onVolver = { mascotaAEditar = null }, onGuardar = { mascotaActualizada ->
+            misMascotas = misMascotas.map { if (it.id == mascotaActualizada.id) mascotaActualizada else it }
+            mascotaSeleccionada = mascotaActualizada
+            mascotaAEditar = null
+            Toast.makeText(context, "Publicación actualizada", Toast.LENGTH_SHORT).show()
+        })
+    }
+    else if (mascotaSeleccionada != null) {
+        PantallaMiPublicacion(mascota = mascotaSeleccionada!!, onVolver = { mascotaSeleccionada = null }, onEditar = { mascotaAEditar = mascotaSeleccionada })
+    }
+    else if (vistaActual == VistaConfig.EDITAR_PERFIL) {
+        PantallaEditarPerfil(
+            nombreActual = nombreUsuario, bioActual = biografia, avatarActual = avatarUrl, authRepository = authRepository,
+            onVolver = { vistaActual = VistaConfig.MENU_PRINCIPAL },
+            onGuardado = { nuevoNombre, nuevaBio, nuevoAvatar ->
+                nombreUsuario = nuevoNombre
+                biografia = nuevaBio
+                if (nuevoAvatar != null) avatarUrl = nuevoAvatar
+                vistaActual = VistaConfig.MENU_PRINCIPAL
+                Toast.makeText(context, "Perfil actualizado", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+    else if (vistaActual == VistaConfig.SEGURIDAD) {
+        PantallaSeguridad(authRepository = authRepository, onVolver = { vistaActual = VistaConfig.MENU_PRINCIPAL })
+    }
+    else if (vistaActual == VistaConfig.MENU_PRINCIPAL) {
+        // --- MENÚ DE CONFIGURACIÓN ---
+        Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { vistaActual = VistaConfig.NINGUNA }) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver") }
+                Text("Configuración", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            }
+            HorizontalDivider()
+
+            ListItem(
+                headlineContent = { Text("Editar Perfil", fontWeight = FontWeight.Medium) },
+                supportingContent = { Text("Cambia tu foto, nombre y biografía") },
+                leadingContent = { Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable { vistaActual = VistaConfig.EDITAR_PERFIL }
+            )
+            ListItem(
+                headlineContent = { Text("Seguridad y Contraseña", fontWeight = FontWeight.Medium) },
+                supportingContent = { Text("Gestiona el acceso a tu cuenta") },
+                leadingContent = { Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable { vistaActual = VistaConfig.SEGURIDAD }
+            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
+            ListItem(
+                headlineContent = { Text("Cerrar Sesión", color = Color.Red, fontWeight = FontWeight.Bold) },
+                leadingContent = { Icon(Icons.Default.ExitToApp, null, tint = Color.Red) },
+                modifier = Modifier.clickable { mostrarDialogoSalir = true }
             )
         }
 
         if (mostrarDialogoSalir) {
             AlertDialog(
-                onDismissRequest = { mostrarDialogoSalir = false },
-                title = { Text("Cerrar Sesión") },
-                text = { Text("¿Seguro que quieres salir?") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        coroutineScope.launch {
-                            authRepository.cerrarSesion()
-                            onCerrarSesion()
-                        }
-                    }) { Text("Sí, salir", color = Color.Red) }
-                },
+                onDismissRequest = { mostrarDialogoSalir = false }, title = { Text("Cerrar Sesión") },
+                text = { Text("¿Seguro que quieres salir de AdoptaPatitas?") },
+                confirmButton = { TextButton(onClick = { coroutineScope.launch { authRepository.cerrarSesion(); onCerrarSesion() } }) { Text("Sí, salir", color = Color.Red) } },
                 dismissButton = { TextButton(onClick = { mostrarDialogoSalir = false }) { Text("Cancelar") } }
             )
         }
     }
     else {
-        // --- VISTA PERFIL (CON TOP APP BAR) ---
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(text = nombreUsuario, fontWeight = FontWeight.Bold) },
-                    actions = {
-                        IconButton(onClick = { mostrandoConfiguracion = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Configuración")
+        // ========================================================
+        // PANTALLA: PERFIL PRINCIPAL CON PULL TO REFRESH
+        // ========================================================
+        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).nestedScroll(conexionScroll)) {
+
+            // CONTENIDO DEL PERFIL (Desplazable con el dedo)
+            Column(modifier = Modifier.fillMaxSize().offset(y = desplazamientoListaAnimado)) {
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1.2f)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier.size(95.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                                if (!avatarUrl.isNullOrEmpty()) {
+                                    AsyncImage(model = avatarUrl, contentDescription = "Foto de perfil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Icon(Icons.Default.Person, null, modifier = Modifier.size(50.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                            }
+                            IconButton(
+                                onClick = { vistaActual = VistaConfig.MENU_PRINCIPAL },
+                                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(32.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Settings, contentDescription = "Configuración", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                                }
+                            }
                         }
-                    }
-                )
-            }
-        ) { paddingValues ->
-            Column(
-                modifier = Modifier
-                    .padding(paddingValues)
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                // 1. FOTO + STATS
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Person, null, modifier = Modifier.size(45.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(text = nombreUsuario, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
+                        if (ubicacion.isNotEmpty()) Text(text = ubicacion, color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, textAlign = TextAlign.Center)
                     }
 
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
+                    Row(modifier = Modifier.weight(2f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${misPublicaciones.size}", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            Text("Publicados", style = MaterialTheme.typography.bodySmall)
+                            Text("${misMascotas.size}", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                            Text("Publicados", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("0", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            Text("Adoptados", style = MaterialTheme.typography.bodySmall)
+                            Text("0", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                            Text("Adoptados", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
 
-                // 2. BIO Y UBICACIÓN
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    if (ubicacion.isNotEmpty()) {
-                        Text(text = ubicacion, color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-                    Text(text = biografia, style = MaterialTheme.typography.bodyMedium)
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                    Text(text = biografia, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(thickness = 0.5.dp)
 
-                // 3. GRILLA DE FOTOS REALES
-                if (misPublicaciones.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (misMascotas.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().weight(1f).verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                         Text("Aún no has publicado mascotas.", color = Color.Gray)
                     }
                 } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(1.dp)
-                    ) {
-                        items(misPublicaciones) { urlFoto ->
+                    LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize().weight(1f), contentPadding = PaddingValues(1.dp)) {
+                        items(count = misMascotas.size) { index ->
+                            val mascota = misMascotas[index]
                             AsyncImage(
-                                model = urlFoto,
-                                contentDescription = "Publicación propia",
-                                modifier = Modifier
-                                    .aspectRatio(1f)
-                                    .padding(1.dp)
-                                    .background(Color.LightGray),
+                                model = mascota.fotosUrl.firstOrNull() ?: "https://chmzyayfpbasjgnbxwam.supabase.co/storage/v1/object/public/mascotas-fotos/default.jpg",
+                                contentDescription = "Publicación",
+                                modifier = Modifier.aspectRatio(1f).padding(1.dp).background(Color.LightGray).clickable { mascotaSeleccionada = mascota },
                                 contentScale = ContentScale.Crop
                             )
                         }
                     }
                 }
+            }
+
+            // INDICADOR FLOTANTE DE ACTUALIZACIÓN
+            Surface(
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = offsetYAnimadoIndicador).size(40.dp),
+                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (cargandoPerfil) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar", modifier = Modifier.size(24.dp).rotate(pullDesplazamiento / 2.5f), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ========================================================
+// PANTALLA: EDITAR PERFIL
+// ========================================================
+@Composable
+fun PantallaEditarPerfil(
+    nombreActual: String, bioActual: String, avatarActual: String?,
+    authRepository: SupabaseAuthRepository, onVolver: () -> Unit, onGuardado: (String, String, String?) -> Unit
+) {
+    var nombre by remember { mutableStateOf(nombreActual) }
+    var bio by remember { mutableStateOf(bioActual) }
+    var nuevaUriFoto by remember { mutableStateOf<Uri?>(null) }
+    var guardando by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val selectorFoto = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? -> nuevaUriFoto = uri }
+
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onVolver, enabled = !guardando) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver") }
+            Text("Editar Perfil", fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Spacer(modifier = Modifier.width(48.dp))
+        }
+
+        Column(modifier = Modifier.weight(1f).padding(24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier.size(120.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable(enabled = !guardando) { selectorFoto.launch("image/*") },
+                contentAlignment = Alignment.Center
+            ) {
+                if (nuevaUriFoto != null) {
+                    AsyncImage(model = nuevaUriFoto, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else if (!avatarActual.isNullOrEmpty()) {
+                    AsyncImage(model = avatarActual, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Icon(Icons.Default.AddAPhoto, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(onClick = { selectorFoto.launch("image/*") }, enabled = !guardando) { Text("Cambiar foto de perfil") }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth(), enabled = !guardando)
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Biografía") }, modifier = Modifier.fillMaxWidth().height(120.dp), maxLines = 4, enabled = !guardando)
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(
+                onClick = {
+                    guardando = true
+                    coroutineScope.launch {
+                        authRepository.actualizarNombre(nombre)
+                        authRepository.actualizarBiografia(bio)
+                        var urlFinalFoto: String? = null
+                        if (nuevaUriFoto != null) {
+                            urlFinalFoto = authRepository.subirFotoPerfil(context, nuevaUriFoto!!)
+                            if (urlFinalFoto == null) {
+                                Toast.makeText(context, "Error al subir foto. Revisa la base de datos.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        onGuardado(nombre, bio, urlFinalFoto)
+                        guardando = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp), enabled = !guardando && nombre.isNotBlank()
+            ) {
+                if (guardando) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                else Text("Guardar Perfil", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        }
+    }
+}
+
+// ========================================================
+// PANTALLA: SEGURIDAD
+// ========================================================
+@Composable
+fun PantallaSeguridad(authRepository: SupabaseAuthRepository, onVolver: () -> Unit) {
+    var passAntigua by remember { mutableStateOf("") }
+    var nuevaPass by remember { mutableStateOf("") }
+    var confirmarPass by remember { mutableStateOf("") }
+    var cargando by remember { mutableStateOf(false) }
+    var tieneContrasena by remember { mutableStateOf(true) }
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        val user = supabase.auth.currentUserOrNull()
+        tieneContrasena = user?.appMetadata?.toString()?.contains("\"email\"") == true
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onVolver, enabled = !cargando) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver") }
+            Text("Seguridad", fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Spacer(modifier = Modifier.width(48.dp))
+        }
+
+        Column(modifier = Modifier.padding(24.dp)) {
+            Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(60.dp).align(Alignment.CenterHorizontally), tint = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("Gestión de contraseña", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+
+            if (!tieneContrasena) {
+                Text("Iniciaste sesión con Google. Crea una contraseña ahora para poder acceder con tu correo en el futuro.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            } else {
+                Text("Cambia tu contraseña actual por una nueva para mantener tu cuenta segura.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            if (tieneContrasena) {
+                OutlinedTextField(
+                    value = passAntigua, onValueChange = { passAntigua = it }, label = { Text("Contraseña antigua") },
+                    visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !cargando
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            OutlinedTextField(
+                value = nuevaPass, onValueChange = { nuevaPass = it }, label = { Text("Nueva contraseña") },
+                visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !cargando
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = confirmarPass, onValueChange = { confirmarPass = it }, label = { Text("Confirmar nueva contraseña") },
+                visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !cargando
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            val coinciden = nuevaPass.isNotEmpty() && nuevaPass == confirmarPass
+            val camposLlenos = if (tieneContrasena) passAntigua.isNotEmpty() && coinciden else coinciden
+
+            Button(
+                onClick = {
+                    cargando = true
+                    coroutineScope.launch {
+                        if (tieneContrasena) {
+                            val email = supabase.auth.currentUserOrNull()?.email ?: ""
+                            val passCorrecta = authRepository.iniciarSesion(email, passAntigua)
+                            if (!passCorrecta) {
+                                Toast.makeText(context, "La contraseña antigua es incorrecta", Toast.LENGTH_LONG).show()
+                                cargando = false
+                                return@launch
+                            }
+                        }
+                        val exito = authRepository.actualizarContrasena(nuevaPass)
+                        cargando = false
+                        if (exito) {
+                            Toast.makeText(context, "Contraseña guardada exitosamente", Toast.LENGTH_LONG).show()
+                            onVolver()
+                        } else {
+                            Toast.makeText(context, "Error al actualizar la contraseña.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp), enabled = camposLlenos && !cargando
+            ) {
+                if (cargando) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                else Text("Guardar Contraseña", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        }
+    }
+}
+
+// ========================================================
+// PANTALLA: DETALLE DE MI PUBLICACIÓN
+// ========================================================
+@Composable
+fun PantallaMiPublicacion(mascota: Mascota, onVolver: () -> Unit, onEditar: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onVolver) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver") }
+            Text("Mi Publicación", fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Spacer(modifier = Modifier.width(48.dp))
+        }
+
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                val listState = rememberLazyListState()
+                LazyRow(state = listState, flingBehavior = rememberSnapFlingBehavior(lazyListState = listState), modifier = Modifier.fillMaxSize()) {
+                    if (mascota.fotosUrl.isEmpty()) {
+                        item { AsyncImage(model = "https://chmzyayfpbasjgnbxwam.supabase.co/storage/v1/object/public/mascotas-fotos/default.jpg", contentDescription = "Foto por defecto", modifier = Modifier.fillParentMaxWidth().fillMaxHeight(), contentScale = ContentScale.Crop) }
+                    } else {
+                        items(count = mascota.fotosUrl.size) { index -> AsyncImage(model = mascota.fotosUrl[index], contentDescription = "Foto de ${mascota.nombre}", modifier = Modifier.fillParentMaxWidth().fillMaxHeight(), contentScale = ContentScale.Crop) }
+                    }
+                }
+                if (mascota.fotosUrl.size > 1) {
+                    val currentIndex by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
+                    Box(modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("$currentIndex / ${mascota.fotosUrl.size}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.padding(24.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp)) {
+                        Icon(Icons.Default.Favorite, contentDescription = "Me gusta", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                        Text(text = "${mascota.likes ?: 0}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(mascota.nombre, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("${mascota.ciudad}, ${mascota.region}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(60.dp))
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    SuggestionChip(onClick = { }, label = { Text(mascota.especie.replaceFirstChar { it.uppercase() }) }, icon = { Icon(Icons.Default.Pets, contentDescription = null, modifier = Modifier.size(16.dp)) })
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (mascota.raza.isNotEmpty()) { SuggestionChip(onClick = { }, label = { Text(mascota.raza) }) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (mascota.edadMeses != null && mascota.edadMeses > 0) { SuggestionChip(onClick = { }, label = { Text("${mascota.edadMeses} meses") }, icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) }) }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(text = "Descripción", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = mascota.descripcion, style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp)
+                Spacer(modifier = Modifier.height(40.dp))
+                Button(
+                    onClick = onEditar, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = "Editar")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Editar Publicación", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+                Spacer(modifier = Modifier.height(40.dp))
+            }
+        }
+    }
+}
+
+// ========================================================
+// PANTALLA: EDITOR DE PUBLICACIÓN
+// ========================================================
+@Composable
+fun PantallaEditarPublicacion(mascota: Mascota, onVolver: () -> Unit, onGuardar: (Mascota) -> Unit) {
+    var nombre by remember { mutableStateOf(mascota.nombre) }
+    var raza by remember { mutableStateOf(mascota.raza) }
+    var edad by remember { mutableStateOf(mascota.edadMeses?.toString() ?: "") }
+    var descripcion by remember { mutableStateOf(mascota.descripcion) }
+    var guardando by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onVolver, enabled = !guardando) { Icon(Icons.Default.Close, contentDescription = "Cancelar") }
+            Text("Editar Mascota", fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Spacer(modifier = Modifier.width(48.dp))
+        }
+
+        Column(modifier = Modifier.weight(1f).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre de la mascota") }, modifier = Modifier.fillMaxWidth(), enabled = !guardando)
+            OutlinedTextField(value = raza, onValueChange = { raza = it }, label = { Text("Raza") }, modifier = Modifier.fillMaxWidth(), enabled = !guardando)
+            OutlinedTextField(value = edad, onValueChange = { edad = it.filter { char -> char.isDigit() } }, label = { Text("Edad en meses") }, modifier = Modifier.fillMaxWidth(), enabled = !guardando)
+            OutlinedTextField(value = descripcion, onValueChange = { descripcion = it }, label = { Text("Descripción") }, modifier = Modifier.fillMaxWidth().height(150.dp), maxLines = 5, enabled = !guardando)
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = {
+                    guardando = true
+                    coroutineScope.launch {
+                        try {
+                            val updateBody = buildJsonObject {
+                                put("nombre", nombre)
+                                put("raza", raza)
+                                put("edad_meses", edad.toIntOrNull() ?: 0)
+                                put("descripcion", descripcion)
+                            }
+                            supabase.postgrest.from("mascotas").update(updateBody) { filter { eq("id", mascota.id) } }
+                            val mascotaActualizada = mascota.copy(nombre = nombre, raza = raza, edadMeses = edad.toIntOrNull() ?: 0, descripcion = descripcion)
+                            onGuardar(mascotaActualizada)
+                        } catch (e: Exception) { e.printStackTrace() } finally { guardando = false }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp), enabled = !guardando && nombre.isNotBlank() && descripcion.isNotBlank()
+            ) {
+                if (guardando) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                else Text("Guardar Cambios", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
         }
     }
