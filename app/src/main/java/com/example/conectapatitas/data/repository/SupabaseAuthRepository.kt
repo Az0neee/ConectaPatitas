@@ -90,7 +90,6 @@ class SupabaseAuthRepository {
         }
     }
 
-    // 2. ARREGLADO: Usamos PerfilData en lugar de Map<String, Any>
     suspend fun obtenerDatosUsuario(): Map<String, Any>? {
         val userId = usuarioActual()?.id ?: return null
         return try {
@@ -142,16 +141,16 @@ class SupabaseAuthRepository {
         }
     }
 
-    // 3. ARREGLADO: Usamos Mascota en lugar de Map<String, Any>
+    // --- ¡AQUÍ ESTÁ LA SOLUCIÓN DEL ERROR FATAL! ---
     suspend fun obtenerFotosMisMascotas(): List<String> {
         val userId = usuarioActual()?.id ?: return emptyList()
         return try {
             val response = supabase.postgrest.from("mascotas")
                 .select { filter { eq("id_publicador", userId) } }
-                .decodeList<Mascota>() // Convertimos seguro
+                .decodeList<Mascota>()
 
-            // Extraemos solo las URLs válidas
-            response.mapNotNull { it.fotoUrl }
+            // Como ahora es una lista de fotos, extraemos la primera foto de cada mascota
+            response.mapNotNull { it.fotosUrl.firstOrNull() }
         } catch (e: Exception) {
             println("DEBUG_AUTH: Error al obtener mis fotos -> ${e.message}")
             e.printStackTrace()
@@ -175,13 +174,11 @@ class SupabaseAuthRepository {
 
     suspend fun verificarCodigoYCambiarPassword(email: String, token: String, nuevaPassword: String): Boolean {
         return try {
-            // 1. Verificamos el código de 6 dígitos ingresado (OTP)
             supabase.auth.verifyEmailOtp(
-                type = OtpType.Email.RECOVERY, // <--- ¡AQUÍ ESTÁ LA SOLUCIÓN!
+                type = OtpType.Email.RECOVERY,
                 email = email,
                 token = token
             )
-            // 2. Si el código es correcto, actualizamos inmediatamente a la nueva contraseña
             supabase.auth.modifyUser {
                 password = nuevaPassword
             }

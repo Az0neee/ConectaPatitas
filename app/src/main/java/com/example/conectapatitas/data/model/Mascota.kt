@@ -14,14 +14,14 @@ data class Mascota(
     val especie: String = "",
     val raza: String = "",
 
-    // Agregamos '?' para evitar que la app crashee si la base de datos devuelve nulo
     @SerialName("edad_meses")
     val edadMeses: Int? = 0,
 
     val descripcion: String = "",
 
-    @SerialName("foto_url")
-    val fotoUrl: String? = null,
+    // AHORA ES UNA LISTA DE TEXTOS EN LUGAR DE UN SOLO STRING
+    @SerialName("fotos_url")
+    val fotosUrl: List<String> = emptyList(),
 
     val ciudad: String = "",
     val region: String = "",
@@ -29,6 +29,5 @@ data class Mascota(
     @SerialName("estado_adopcion")
     val estadoAdopcion: String = "disponible",
 
-    // Agregamos '?' aquí también
     val likes: Int? = 0
 )

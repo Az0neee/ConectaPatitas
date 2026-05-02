@@ -227,9 +227,6 @@ fun PantallaRecuperar(onVolver: () -> Unit) {
                     }
 
                     3 -> {
-                        // ==============================
-                        // PASO 3: NUEVA CONTRASEÑA X2
-                        // ==============================
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "¡Código correcto!\nCrea tu nueva contraseña.",

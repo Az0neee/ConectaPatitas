@@ -1,5 +1,8 @@
 package com.example.conectapatitas.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +37,16 @@ fun TarjetaMascota(
 ) {
     var menuExpandido by remember { mutableStateOf(false) }
 
+    // --- MAGIA: Animación de rebote para el corazón ---
+    val escalaCorazon by animateFloatAsState(
+        targetValue = if (isLiked) 1.2f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "animacion_corazon"
+    )
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -45,7 +59,8 @@ fun TarjetaMascota(
             // 1. ESPACIO PARA LA FOTO
             Box(modifier = Modifier.fillMaxWidth()) {
                 AsyncImage(
-                    model = mascota.fotoUrl ?: "https://loremflickr.com/600/400/dog,cat",
+                    // ¡AQUÍ ESTÁ EL CAMBIO! Leemos la primera foto de la lista (o la imagen por defecto si la lista está vacía)
+                    model = mascota.fotosUrl.firstOrNull() ?: "https://loremflickr.com/600/400/dog,cat",
                     contentDescription = "Foto de ${mascota.nombre}",
                     modifier = Modifier
                         .fillMaxWidth()
@@ -85,7 +100,8 @@ fun TarjetaMascota(
                     Icon(
                         imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = "Me gusta",
-                        tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.scale(escalaCorazon) // Aplicamos la animación aquí
                     )
                 }
                 Text(
