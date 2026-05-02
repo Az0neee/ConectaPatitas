@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.example.conectapatitas.data.repository.SupabaseAuthRepository
 
+// ¡IMPORTACIÓN NUEVA PARA EL BOTÓN FÍSICO!
+import androidx.activity.compose.BackHandler
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaRegistro(onRegistroExitoso: () -> Unit, onVolver: () -> Unit) {
@@ -33,7 +36,7 @@ fun PantallaRegistro(onRegistroExitoso: () -> Unit, onVolver: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) } // Ojito para la contraseña
+    var passwordVisible by remember { mutableStateOf(false) }
     var region by remember { mutableStateOf("") }
     var ciudad by remember { mutableStateOf("") }
 
@@ -42,6 +45,10 @@ fun PantallaRegistro(onRegistroExitoso: () -> Unit, onVolver: () -> Unit) {
 
     val authRepository = remember { SupabaseAuthRepository() }
     val coroutineScope = rememberCoroutineScope()
+
+    // --- MAGIA PARA EL BOTÓN DE ATRÁS DEL CELULAR ---
+    // Si el usuario presiona el botón físico de retroceso, ejecuta "onVolver"
+    BackHandler(onBack = onVolver)
 
     Scaffold(
         topBar = {

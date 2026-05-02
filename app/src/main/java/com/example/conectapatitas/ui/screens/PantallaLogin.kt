@@ -25,11 +25,14 @@ import com.example.conectapatitas.data.network.SupabaseClient.supabase
 
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.gotrue.SessionStatus
-// IMPORTANTE: Importamos el proveedor de Google clásico
 import io.github.jan.supabase.gotrue.providers.Google
 
 @Composable
-fun PantallaLogin(onLoginExitoso: () -> Unit, onIrARegistro: () -> Unit) {
+fun PantallaLogin(
+    onLoginExitoso: () -> Unit,
+    onIrARegistro: () -> Unit,
+    onIrARecuperar: () -> Unit // <-- NUEVO PARÁMETRO
+) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -93,6 +96,15 @@ fun PantallaLogin(onLoginExitoso: () -> Unit, onIrARegistro: () -> Unit) {
             singleLine = true
         )
 
+        // --- NUEVO BOTÓN DE RECUPERAR CONTRASEÑA ---
+        TextButton(
+            onClick = { onIrARecuperar() },
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("¿Olvidaste tu contraseña?", fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+        }
+        // -------------------------------------------
+
         if (mensajeError.isNotEmpty()) {
             Text(
                 text = mensajeError,
@@ -102,7 +114,7 @@ fun PantallaLogin(onLoginExitoso: () -> Unit, onIrARegistro: () -> Unit) {
             )
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Button(
             onClick = {
@@ -138,15 +150,12 @@ fun PantallaLogin(onLoginExitoso: () -> Unit, onIrARegistro: () -> Unit) {
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 24.dp))
 
-        // --- BOTÓN DE GOOGLE WEB CON FORZADO DE SELECCIÓN ---
         OutlinedButton(
             onClick = {
                 cargando = true
                 coroutineScope.launch {
                     try {
-                        // Obligamos a los servidores de Google a preguntar SIEMPRE qué cuenta usar
                         supabase.auth.signInWith(Google) {
-                            // La forma correcta en versiones recientes de Supabase:
                             queryParams["prompt"] = "select_account"
                         }
                     } catch (e: Exception) {

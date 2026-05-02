@@ -9,6 +9,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+// --- NUEVA IMPORTACIÓN PARA EL CÓDIGO DE 6 DÍGITOS ---
+import io.github.jan.supabase.gotrue.OtpType
+
 // 1. CREAMOS ESTA CLASE PARA EVITAR EL ERROR DE "Map<String, Any>" AL LEER EL PERFIL
 @Serializable
 data class PerfilData(
@@ -153,6 +156,40 @@ class SupabaseAuthRepository {
             println("DEBUG_AUTH: Error al obtener mis fotos -> ${e.message}")
             e.printStackTrace()
             emptyList()
+        }
+    }
+
+    // =========================================================
+    // NUEVAS FUNCIONES PARA LA RECUPERACIÓN DE CONTRASEÑA
+    // =========================================================
+
+    suspend fun enviarCodigoRecuperacion(email: String): Boolean {
+        return try {
+            supabase.auth.resetPasswordForEmail(email)
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    suspend fun verificarCodigoYCambiarPassword(email: String, token: String, nuevaPassword: String): Boolean {
+        return try {
+            // 1. Verificamos el código de 6 dígitos ingresado (OTP)
+            supabase.auth.verifyEmailOtp(
+                type = OtpType.Email.RECOVERY, // <--- ¡AQUÍ ESTÁ LA SOLUCIÓN!
+                email = email,
+                token = token
+            )
+            // 2. Si el código es correcto, actualizamos inmediatamente a la nueva contraseña
+            supabase.auth.modifyUser {
+                password = nuevaPassword
+            }
+            true
+        } catch (e: Exception) {
+            println("DEBUG_AUTH: Error al verificar OTP o cambiar pass -> ${e.message}")
+            e.printStackTrace()
+            false
         }
     }
 }
