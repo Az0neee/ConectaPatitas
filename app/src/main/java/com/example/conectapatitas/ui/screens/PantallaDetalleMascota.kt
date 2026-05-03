@@ -37,8 +37,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.model.Conversacion
+import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.repository.ChatRepository
 import com.example.conectapatitas.data.repository.SupabaseMascotaRepository
 import com.example.conectapatitas.data.network.SupabaseClient.supabase

@@ -17,8 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.conectapatitas.data.model.Conversacion
 import com.example.conectapatitas.data.model.Mascota
+import com.example.conectapatitas.data.model.Conversacion
 import com.example.conectapatitas.data.repository.SupabaseMascotaRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,7 +66,6 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
     if (mostrandoFormulario) {
         PantallaPublicar(
             onCancelar = { mostrandoFormulario = false },
-            // AHORA RECIBIMOS LA EDAD (Int?) Y LA LISTA DE FOTOS (List<Uri>)
             onPublicar = { nom, esp, raz, edad, reg, ciu, desc, fotos ->
                 coroutineScope.launch {
                     val exito = mascotaRepository.publicarMascota(
@@ -74,11 +73,11 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
                         nombre = nom,
                         especie = esp,
                         raza = raz,
-                        edadMeses = edad, // Pasamos la edad
+                        edadMeses = edad,
                         region = reg,
                         ciudad = ciu,
                         descripcion = desc,
-                        fotosUris = fotos // Pasamos la lista de imágenes
+                        fotosUris = fotos
                     )
                     if (exito) {
                         mostrandoFormulario = false
@@ -91,7 +90,8 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
         )
     }
     else if (chatAbierto != null) {
-        PantallaChatIndividual(chatId = chatAbierto!!.id, mascotaId = chatAbierto!!.mascotaId ?: "", onVolver = { chatAbierto = null })
+        // CORRECCIÓN CLAVE: Ahora llamamos a PantallaChat (la nueva)
+        PantallaChat(conversacion = chatAbierto!!, onVolver = { chatAbierto = null })
     }
     else if (mascotaSeleccionada != null) {
         PantallaDetalleMascota(mascota = mascotaSeleccionada!!, onVolver = { mascotaSeleccionada = null }, onContactar = { chatAbierto = it })

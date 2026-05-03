@@ -57,6 +57,15 @@ enum class VistaConfig {
     NINGUNA, MENU_PRINCIPAL, EDITAR_PERFIL, SEGURIDAD
 }
 
+// ========================================================
+// CACHÉ LOCAL GLOBAL (Mantiene los datos mientras la app esté abierta)
+// ========================================================
+private var cacheNombrePerfil: String? = null
+private var cacheBioPerfil: String? = null
+private var cacheUbicacionPerfil: String? = null
+private var cacheAvatarPerfil: String? = null
+private var cacheMascotasPerfil: List<Mascota>? = null
+
 @Composable
 fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     var vistaActual by remember { mutableStateOf(VistaConfig.NINGUNA) }
@@ -70,15 +79,16 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    var nombreUsuario by remember { mutableStateOf("Cargando...") }
-    var biografia by remember { mutableStateOf("Amante de los animales 🐶🐱") }
-    var ubicacion by remember { mutableStateOf("") }
-    var avatarUrl by remember { mutableStateOf<String?>(null) }
-
-    var misMascotas by remember { mutableStateOf<List<Mascota>>(emptyList()) }
+    // Iniciamos las variables con el Caché Local de inmediato
+    var nombreUsuario by remember { mutableStateOf(cacheNombrePerfil ?: "Cargando...") }
+    var biografia by remember { mutableStateOf(cacheBioPerfil ?: "Amante de los animales 🐶🐱") }
+    var ubicacion by remember { mutableStateOf(cacheUbicacionPerfil ?: "") }
+    var avatarUrl by remember { mutableStateOf<String?>(cacheAvatarPerfil) }
+    var misMascotas by remember { mutableStateOf<List<Mascota>>(cacheMascotasPerfil ?: emptyList()) }
 
     // --- VARIABLES PULL-TO-REFRESH ---
-    var cargandoPerfil by remember { mutableStateOf(false) }
+    // Si no hay caché, mostramos carga. Si hay caché, no mostramos carga inicial.
+    var cargandoPerfil by remember { mutableStateOf(cacheMascotasPerfil == null) }
     var pullDesplazamiento by remember { mutableStateOf(0f) }
     val limiteRecarga = 150f
 
@@ -91,8 +101,8 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     }
 
     val recargarPerfilCompleto = {
-        cargandoPerfil = true
         coroutineScope.launch {
+            // Descarga silenciosa en segundo plano
             val datos = authRepository.obtenerDatosUsuario()
             if (datos != null) {
                 nombreUsuario = datos["nombre"] as? String ?: "Usuario"
@@ -100,23 +110,30 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 avatarUrl = datos["avatar_url"] as? String
                 val ciudad = datos["ciudad"] as? String ?: ""
                 val region = datos["region"] as? String ?: ""
-                if (ciudad.isNotEmpty()) ubicacion = "📍 $ciudad, $region"
+                ubicacion = if (ciudad.isNotEmpty()) "📍 $ciudad, $region" else ""
+
+                // Guardamos en Caché Local
+                cacheNombrePerfil = nombreUsuario
+                cacheBioPerfil = biografia
+                cacheAvatarPerfil = avatarUrl
+                cacheUbicacionPerfil = ubicacion
             }
 
             val miId = supabase.auth.currentUserOrNull()?.id
             if (miId != null) {
                 val todasLasMascotas = mascotaRepository.obtenerTodasLasMascotas()
-                misMascotas = todasLasMascotas.filter { it.idPublicador == miId }
+                val filtradas = todasLasMascotas.filter { it.idPublicador == miId }
+                misMascotas = filtradas
+                cacheMascotasPerfil = filtradas // Guardamos en Caché Local
             }
             cargandoPerfil = false
             pullDesplazamiento = 0f
         }
     }
 
+    // SIEMPRE que se abre la pantalla, hacemos un "Refresh Silencioso"
     LaunchedEffect(Unit) {
-        if (misMascotas.isEmpty()) {
-            recargarPerfilCompleto()
-        }
+        recargarPerfilCompleto()
     }
 
     // --- MOTOR TÁCTIL (EFECTO LIGA) ---
@@ -140,6 +157,7 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (pullDesplazamiento > limiteRecarga && !cargandoPerfil) {
+                    cargandoPerfil = true
                     recargarPerfilCompleto()
                 } else {
                     pullDesplazamiento = 0f
@@ -171,13 +189,13 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     val offsetYAnimadoIndicador by animateDpAsState(targetValue = offsetYDestinoIndicador, animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "animacion_recarga")
     val desplazamientoListaAnimado by animateDpAsState(targetValue = offsetYDestinoLista, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow), label = "animacion_lista")
 
-
     // ========================================================
     // GESTIÓN DE PANTALLAS
     // ========================================================
     if (mascotaAEditar != null) {
         PantallaEditarPublicacion(mascota = mascotaAEditar!!, onVolver = { mascotaAEditar = null }, onGuardar = { mascotaActualizada ->
             misMascotas = misMascotas.map { if (it.id == mascotaActualizada.id) mascotaActualizada else it }
+            cacheMascotasPerfil = misMascotas // Actualiza el caché al editar
             mascotaSeleccionada = mascotaActualizada
             mascotaAEditar = null
             Toast.makeText(context, "Publicación actualizada", Toast.LENGTH_SHORT).show()
@@ -194,6 +212,12 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 nombreUsuario = nuevoNombre
                 biografia = nuevaBio
                 if (nuevoAvatar != null) avatarUrl = nuevoAvatar
+
+                // Actualiza caché al guardar
+                cacheNombrePerfil = nuevoNombre
+                cacheBioPerfil = nuevaBio
+                if (nuevoAvatar != null) cacheAvatarPerfil = nuevoAvatar
+
                 vistaActual = VistaConfig.MENU_PRINCIPAL
                 Toast.makeText(context, "Perfil actualizado", Toast.LENGTH_SHORT).show()
             }
@@ -235,18 +259,21 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { mostrarDialogoSalir = false }, title = { Text("Cerrar Sesión") },
                 text = { Text("¿Seguro que quieres salir de AdoptaPatitas?") },
-                confirmButton = { TextButton(onClick = { coroutineScope.launch { authRepository.cerrarSesion(); onCerrarSesion() } }) { Text("Sí, salir", color = Color.Red) } },
+                confirmButton = { TextButton(onClick = { coroutineScope.launch {
+                    // Limpiamos caché al salir
+                    cacheNombrePerfil = null; cacheBioPerfil = null; cacheAvatarPerfil = null; cacheMascotasPerfil = null
+                    authRepository.cerrarSesion(); onCerrarSesion()
+                } }) { Text("Sí, salir", color = Color.Red) } },
                 dismissButton = { TextButton(onClick = { mostrarDialogoSalir = false }) { Text("Cancelar") } }
             )
         }
     }
     else {
         // ========================================================
-        // PANTALLA: PERFIL PRINCIPAL CON PULL TO REFRESH
+        // PANTALLA: PERFIL PRINCIPAL CON PULL TO REFRESH Y CACHÉ
         // ========================================================
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).nestedScroll(conexionScroll)) {
 
-            // CONTENIDO DEL PERFIL (Desplazable con el dedo)
             Column(modifier = Modifier.fillMaxSize().offset(y = desplazamientoListaAnimado)) {
                 Spacer(modifier = Modifier.height(32.dp))
 
@@ -293,11 +320,11 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
 
                 HorizontalDivider(thickness = 0.5.dp)
 
-                if (misMascotas.isEmpty()) {
+                if (misMascotas.isEmpty() && !cargandoPerfil) {
                     Box(modifier = Modifier.fillMaxSize().weight(1f).verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                         Text("Aún no has publicado mascotas.", color = Color.Gray)
                     }
-                } else {
+                } else if (misMascotas.isNotEmpty()) {
                     LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize().weight(1f), contentPadding = PaddingValues(1.dp)) {
                         items(count = misMascotas.size) { index ->
                             val mascota = misMascotas[index]
@@ -312,7 +339,6 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 }
             }
 
-            // INDICADOR FLOTANTE DE ACTUALIZACIÓN
             Surface(
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = offsetYAnimadoIndicador).size(40.dp),
                 shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp
@@ -385,9 +411,6 @@ fun PantallaEditarPerfil(
                         var urlFinalFoto: String? = null
                         if (nuevaUriFoto != null) {
                             urlFinalFoto = authRepository.subirFotoPerfil(context, nuevaUriFoto!!)
-                            if (urlFinalFoto == null) {
-                                Toast.makeText(context, "Error al subir foto. Revisa la base de datos.", Toast.LENGTH_LONG).show()
-                            }
                         }
                         onGuardado(nombre, bio, urlFinalFoto)
                         guardando = false
@@ -403,7 +426,7 @@ fun PantallaEditarPerfil(
 }
 
 // ========================================================
-// PANTALLA: SEGURIDAD
+// PANTALLA: SEGURIDAD INTELIGENTE
 // ========================================================
 @Composable
 fun PantallaSeguridad(authRepository: SupabaseAuthRepository, onVolver: () -> Unit) {
@@ -411,6 +434,8 @@ fun PantallaSeguridad(authRepository: SupabaseAuthRepository, onVolver: () -> Un
     var nuevaPass by remember { mutableStateOf("") }
     var confirmarPass by remember { mutableStateOf("") }
     var cargando by remember { mutableStateOf(false) }
+
+    // Analiza si el usuario tiene contraseña o viene directo de Google
     var tieneContrasena by remember { mutableStateOf(true) }
 
     val context = LocalContext.current
@@ -418,7 +443,9 @@ fun PantallaSeguridad(authRepository: SupabaseAuthRepository, onVolver: () -> Un
 
     LaunchedEffect(Unit) {
         val user = supabase.auth.currentUserOrNull()
-        tieneContrasena = user?.appMetadata?.toString()?.contains("\"email\"") == true
+        // Si el proveedor incluye "email", tiene contraseña nativa. Si solo dice "google", no la tiene.
+        val proveedores = user?.appMetadata?.get("providers")?.toString() ?: ""
+        tieneContrasena = proveedores.contains("email")
     }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -480,6 +507,8 @@ fun PantallaSeguridad(authRepository: SupabaseAuthRepository, onVolver: () -> Un
                         val exito = authRepository.actualizarContrasena(nuevaPass)
                         cargando = false
                         if (exito) {
+                            // Al guardar, el usuario ya tiene contraseña oficialmente
+                            tieneContrasena = true
                             Toast.makeText(context, "Contraseña guardada exitosamente", Toast.LENGTH_LONG).show()
                             onVolver()
                         } else {

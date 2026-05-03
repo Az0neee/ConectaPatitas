@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     // AÑADIMOS LA VERSIÓN AQUÍ:
     kotlin("plugin.serialization") version "1.9.0"
+
+    // --- AGREGADO PARA FIREBASE (NOTIFICACIONES) ---
+    id("com.google.gms.google-services")
 }
 
 android {
@@ -72,7 +75,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
-    // 2. AÑADIDO: El "motor" que convierte tu clase Mascota a JSON
+    // El "motor" que convierte tu clase Mascota a JSON
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
     // Ktor (necesario para Supabase)
@@ -82,6 +85,10 @@ dependencies {
     // Coil para imágenes
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // --- FIREBASE PARA NOTIFICACIONES (FCM) ---
+    implementation(platform("com.google.firebase:firebase-bom:32.7.1"))
+    implementation("com.google.firebase:firebase-messaging")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

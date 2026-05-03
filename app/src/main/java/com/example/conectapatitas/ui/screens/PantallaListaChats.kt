@@ -1,9 +1,10 @@
 package com.example.conectapatitas.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
@@ -18,7 +19,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.conectapatitas.data.model.Conversacion
 import com.example.conectapatitas.data.repository.ChatRepository
-// Importaciones clave de Supabase
 import com.example.conectapatitas.data.network.SupabaseClient.supabase
 import io.github.jan.supabase.gotrue.auth
 import java.time.Duration
@@ -26,7 +26,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaListaChats(
     alSeleccionarChat: (Conversacion) -> Unit
@@ -36,56 +35,32 @@ fun PantallaListaChats(
     var cargando by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        // Corrección de la llamada a la ruta de Auth
         val usuarioActualId = supabase.auth.currentUserOrNull()?.id ?: ""
         conversaciones = chatRepository.obtenerConversaciones(usuarioActualId)
         cargando = false
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Chats",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        }
-    ) { paddingValues ->
+    Column(modifier = Modifier.fillMaxSize()) {
+
+        Text(
+            text = "Chats",
+            fontWeight = FontWeight.Bold,
+            fontSize = 24.sp,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+        )
+
         if (cargando) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         } else if (conversaciones.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "Aún no tienes chats. ¡Contacta a alguien para adoptar!",
-                    color = Color.Gray,
-                    modifier = Modifier.padding(32.dp)
-                )
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Aún no tienes chats. ¡Contacta a alguien para adoptar!", color = Color.Gray, modifier = Modifier.padding(32.dp))
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            ) {
-                items(conversaciones) { conversacion ->
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(count = conversaciones.size) { index ->
+                    val conversacion = conversaciones[index]
                     ItemConversacion(
                         conversacion = conversacion,
                         onClick = { alSeleccionarChat(conversacion) }
@@ -103,90 +78,74 @@ fun ItemConversacion(
     onClick: () -> Unit
 ) {
     var nombreOtroUsuario by remember { mutableStateOf("Cargando...") }
-    var fotoMascota by remember { mutableStateOf<String?>(null) }
+    var fotoAvatar by remember { mutableStateOf<String?>(null) }
+
+    val usuarioActualId = supabase.auth.currentUserOrNull()?.id ?: ""
 
     LaunchedEffect(conversacion.id) {
         val chatRepository = ChatRepository()
-        val usuarioActualId = supabase.auth.currentUserOrNull()?.id
-
-        val otroUsuarioId = if (conversacion.usuario1Id == usuarioActualId) {
-            conversacion.usuario2Id
-        } else {
-            conversacion.usuario1Id
-        }
+        val otroUsuarioId = if (conversacion.usuario1Id == usuarioActualId) conversacion.usuario2Id else conversacion.usuario1Id
 
         val usuarioData = chatRepository.obtenerUsuarioPorId(otroUsuarioId)
         nombreOtroUsuario = usuarioData?.get("nombre") as? String ?: "Usuario"
-
-        // Protegido contra nulos y consultando la columna 'foto_url' (String)
-        val mascotaData = chatRepository.obtenerMascotaPorId(conversacion.mascotaId ?: "")
-        fotoMascota = mascotaData?.get("foto_url") as? String
+        fotoAvatar = usuarioData?.get("avatar_url") as? String
     }
 
-    // Usamos el nuevo formateador que lee Strings en formato ISO
     val horaFormateada = remember(conversacion.ultimaActualizacion) {
-        formatearFechaSupabase(conversacion.ultimaActualizacion)
+        formatearFechaSupabase(conversacion.ultimaActualizacion ?: "")
     }
+
+    // Lógica para detectar si hay un mensaje nuevo para mí
+    val mensajeNoLeido = conversacion.noLeido && conversacion.ultimoRemitenteId != usuarioActualId
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(16.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Manejo correcto de la imagen o ícono por defecto
-        if (!fotoMascota.isNullOrEmpty()) {
+        if (!fotoAvatar.isNullOrEmpty()) {
             AsyncImage(
-                model = fotoMascota,
-                contentDescription = "Foto mascota",
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                model = fotoAvatar,
+                contentDescription = "Foto de perfil",
+                modifier = Modifier.size(56.dp).clip(CircleShape)
             )
         } else {
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = null,
-                    modifier = Modifier.padding(12.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+            Surface(modifier = Modifier.size(56.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
 
         Spacer(modifier = Modifier.width(16.dp))
 
-        // Información del chat
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = nombreOtroUsuario,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
+            Text(text = nombreOtroUsuario, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = conversacion.ultimoMensaje.ifEmpty { "Sin mensajes aún" },
-                color = Color.Gray,
-                fontSize = 14.sp,
+                text = conversacion.ultimoMensaje ?: "Sin mensajes aún",
+                color = if (mensajeNoLeido) MaterialTheme.colorScheme.onSurface else Color.Gray,
+                fontWeight = if (mensajeNoLeido) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 15.sp,
                 maxLines = 1
             )
         }
 
-        // Hora
-        Text(
-            text = horaFormateada,
-            color = Color.Gray,
-            fontSize = 12.sp
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = horaFormateada,
+                color = if (mensajeNoLeido) MaterialTheme.colorScheme.primary else Color.Gray,
+                fontWeight = if (mensajeNoLeido) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 12.sp
+            )
+
+            if (mensajeNoLeido) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier.size(12.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
+                )
+            }
+        }
     }
 }
 
-// Nueva función que reemplaza formatTimestamp para leer las fechas de Supabase
 private fun formatearFechaSupabase(fechaIso: String): String {
     if (fechaIso.isBlank()) return ""
     return try {
