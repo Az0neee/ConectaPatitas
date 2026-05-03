@@ -42,7 +42,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun PantallaChat(
     conversacion: Conversacion,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    onVerPerfil: (String) -> Unit = {}
 ) {
     val chatRepository = remember { ChatRepository() }
     var mensajes by remember { mutableStateOf<List<Mensaje>>(emptyList()) }
@@ -90,7 +91,11 @@ fun PantallaChat(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable {
+                        // Navegar al perfil del otro usuario
+                        val otroUsuarioId = if (conversacion.usuario1Id == miId) conversacion.usuario2Id else conversacion.usuario1Id
+                        onVerPerfil(otroUsuarioId)
+                    }) {
                         if (!avatarOtroUsuario.isNullOrEmpty()) {
                             AsyncImage(
                                 model = avatarOtroUsuario,
@@ -102,7 +107,7 @@ fun PantallaChat(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                         }
-                        Text(nombreOtroUsuario, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(nombreOtroUsuario, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
                     }
                 },
                 navigationIcon = {

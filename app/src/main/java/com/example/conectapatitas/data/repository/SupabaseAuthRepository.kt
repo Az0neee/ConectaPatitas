@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.net.Uri
 import com.example.conectapatitas.data.network.SupabaseClient.supabase
 import com.example.conectapatitas.data.model.Mascota
+import com.example.conectapatitas.data.model.PerfilSearchResult
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.gotrue.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import io.github.jan.supabase.gotrue.OtpType
 import java.io.ByteArrayOutputStream
+import java.util.Random
 
 // 1. AÑADIMOS EL AVATAR A LA CLASE DE LECTURA
 @Serializable
@@ -26,7 +28,9 @@ data class PerfilData(
     val biografia: String? = null,
     val ciudad: String? = null,
     val region: String? = null,
-    @SerialName("avatar_url") val avatarUrl: String? = null // Añadido para la foto
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val username: String? = null,
+    @SerialName("username_cambiado") val usernameCambiado: Boolean? = false
 )
 
 class SupabaseAuthRepository {
@@ -84,12 +88,17 @@ class SupabaseAuthRepository {
 
             val userId = supabase.auth.currentUserOrNull()?.id
             if (userId != null) {
+                // Generar username único automáticamente
+                val usernameGenerado = generarUsernameUnico(nombre)
+
                 supabase.postgrest.from("perfiles").update(
                     {
                         set("telefono", telefono)
                         set("region", region)
                         set("ciudad", ciudad)
+                        set("username", usernameGenerado)
                         set("biografia", "Amante de los animales \uD83D\uDC36\uD83D\uDC31")
+                        set("username_cambiado", false)
                     }
                 ) {
                     filter { eq("id", userId) }
@@ -136,13 +145,15 @@ class SupabaseAuthRepository {
                 .select { filter { eq("id", userId) } }
                 .decodeSingle<PerfilData>()
 
-            // Devolvemos los datos, incluyendo la foto de perfil
+            // Devolvemos los datos, incluyendo la foto de perfil y username
             mapOf(
                 "nombre" to (perfil.nombre ?: "Usuario"),
                 "biografia" to (perfil.biografia ?: "Amante de los animales \uD83D\uDC36\uD83D\uDC31"),
                 "ciudad" to (perfil.ciudad ?: ""),
                 "region" to (perfil.region ?: ""),
-                "avatar_url" to (perfil.avatarUrl ?: "") // Añadido para mostrar en el perfil
+                "avatar_url" to (perfil.avatarUrl ?: ""),
+                "username" to (perfil.username ?: ""),
+                "username_cambiado" to (perfil.usernameCambiado ?: false)
             )
         } catch (e: Exception) {
             println("DEBUG_AUTH: Error al obtener datos de perfil -> ${e.message}")
@@ -267,6 +278,157 @@ class SupabaseAuthRepository {
             println("DEBUG_AUTH: Error al subir avatar -> ${e.message}")
             e.printStackTrace()
             null
+        }
+    }
+
+    suspend fun buscarUsuarios(
+        nombre: String? = null,
+        region: String? = null,
+        ciudad: String? = null
+    ): List<Map<String, Any?>> {
+        return try {
+            supabase.postgrest.from("perfiles")
+                .select {
+                    filter {
+                        nombre?.let { ilike("nombre", "%${it}%") }
+                        region?.let { eq("region", it) }
+                        ciudad?.let { eq("ciudad", it) }
+                    }
+                }
+                .decodeList<Map<String, Any?>>()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyList()
+        }
+    }
+
+    suspend fun buscarUsuariosAvanzado(
+        texto: String? = null,
+        region: String? = null,
+        ciudad: String? = null
+    ): List<Map<String, Any?>> {
+        return try {
+            println("DEBUG_SEARCH_USERS: texto=$texto, region=$region, ciudad=$ciudad")
+
+            val resultados = supabase.postgrest.from("perfiles")
+                .select {
+                    filter {
+                        region?.let { ilike("region", "%${it}%") }
+                        ciudad?.let { ilike("ciudad", "%${it}%") }
+                        texto?.let {
+                            or {
+                                ilike("nombre", "%${it}%")
+                                ilike("biografia", "%${it}%")
+                            }
+                        }
+                    }
+                }
+                .decodeList<Map<String, Any?>>()
+
+            println("DEBUG_SEARCH_USERS: Encontrados ${resultados.size} usuarios")
+            resultados
+        } catch (e: Exception) {
+            println("DEBUG_SEARCH_USERS: Error -> ${e.message}")
+            e.printStackTrace()
+            emptyList()
+        }
+    }
+
+    suspend fun generarUsernameUnico(nombreBase: String): String {
+        val random = Random()
+        var intentos = 0
+        while (intentos < 10) {
+            val numero = random.nextInt(100000, 999999)
+            val username = "${nombreBase.lowercase().replace(" ", "")}#$numero"
+            val existe = verificarUsernameExiste(username)
+            if (!existe) return username
+            intentos++
+        }
+        return "${nombreBase.lowercase().replace(" ", "")}#${random.nextInt(100000, 999999)}"
+    }
+
+    suspend fun verificarUsernameExiste(username: String): Boolean {
+        return try {
+            val resultados = supabase.postgrest.from("perfiles")
+                .select { filter { eq("username", username) } }
+                .decodeList<Map<String, Any?>>()
+            resultados.isNotEmpty()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    suspend fun obtenerUsernameActual(): String? {
+        val userId = supabase.auth.currentUserOrNull()?.id ?: return null
+        return try {
+            val resultados = supabase.postgrest.from("perfiles")
+                .select { filter { eq("id", userId) } }
+                .decodeList<Map<String, Any?>>()
+            resultados.firstOrNull()?.get("username") as? String
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun cambiarUsername(nuevoUsername: String): Boolean {
+        val userId = supabase.auth.currentUserOrNull()?.id ?: return false
+        return try {
+            val yaExiste = verificarUsernameExiste(nuevoUsername)
+            if (yaExiste) return false
+
+            supabase.postgrest.from("perfiles").update(
+                {
+                    set("username", nuevoUsername)
+                    set("username_cambiado", true)
+                }
+            ) { filter { eq("id", userId) } }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    suspend fun buscarPorUsername(username: String): Map<String, Any?>? {
+        return try {
+            val resultados = supabase.postgrest.from("perfiles")
+                .select { filter { eq("username", username) } }
+                .decodeList<Map<String, Any?>>()
+            resultados.firstOrNull()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    suspend fun buscarUsuariosPorUsernameParcial(texto: String): List<Map<String, Any?>> {
+        return try {
+            println("DEBUG_SEARCH_USERNAME: Buscando username que empiece con: $texto")
+            val resultados = supabase.postgrest.from("perfiles")
+                .select {
+                    filter {
+                        ilike("username", "$texto%")
+                    }
+                }
+                .decodeList<PerfilSearchResult>()
+            
+            println("DEBUG_SEARCH_USERNAME: Encontrados ${resultados.size} usuarios")
+            // Convertir a Map para mantener compatibilidad
+            resultados.map { perfil ->
+                mapOf(
+                    "id" to perfil.id,
+                    "nombre" to perfil.nombre,
+                    "username" to perfil.username,
+                    "avatar_url" to perfil.avatar_url,
+                    "region" to perfil.region,
+                    "ciudad" to perfil.ciudad,
+                    "biografia" to perfil.biografia
+                )
+            }
+        } catch (e: Exception) {
+            println("DEBUG_SEARCH_USERNAME: Error -> ${e.message}")
+            e.printStackTrace()
+            emptyList()
         }
     }
 }

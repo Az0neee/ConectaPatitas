@@ -189,4 +189,74 @@ class SupabaseMascotaRepository {
             false
         }
     }
+
+    suspend fun buscarMascotas(
+        region: String? = null,
+        ciudad: String? = null,
+        especie: String? = null,
+        raza: String? = null,
+        edadMinMeses: Int? = null,
+        edadMaxMeses: Int? = null
+    ): List<Mascota> {
+        return try {
+            supabase.postgrest.from("mascotas")
+                .select {
+                    filter {
+                        eq("estado_adopcion", "disponible")
+                        region?.let { eq("region", it) }
+                        ciudad?.let { eq("ciudad", it) }
+                        especie?.let { eq("especie", it) }
+                        raza?.let { eq("raza", it) }
+                        edadMinMeses?.let { gte("edad_meses", it) }
+                        edadMaxMeses?.let { lte("edad_meses", it) }
+                    }
+                }
+                .decodeList<Mascota>()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyList()
+        }
+    }
+
+    suspend fun buscarMascotasAvanzado(
+        texto: String? = null,
+        region: String? = null,
+        ciudad: String? = null,
+        especie: String? = null,
+        raza: String? = null,
+        edadMin: Int = 0,
+        edadMax: Int? = null
+    ): List<Mascota> {
+        return try {
+            println("DEBUG_SEARCH_MASCOTAS: texto=$texto, region=$region, ciudad=$ciudad, especie=$especie, raza=$raza, edadMin=$edadMin, edadMax=$edadMax")
+
+            val resultados = supabase.postgrest.from("mascotas")
+                .select {
+                    filter {
+                        eq("estado_adopcion", "disponible")
+                        region?.let { ilike("region", "%${it}%") }
+                        ciudad?.let { ilike("ciudad", "%${it}%") }
+                        especie?.let { ilike("especie", "%${it}%") }
+                        raza?.let { ilike("raza", "%${it}%") }
+                        if (edadMin > 0) gte("edad_meses", edadMin)
+                        edadMax?.let { lte("edad_meses", it) }
+                        texto?.let {
+                            or {
+                                ilike("nombre", "%${it}%")
+                                ilike("raza", "%${it}%")
+                                ilike("especie", "%${it}%")
+                            }
+                        }
+                    }
+                }
+                .decodeList<Mascota>()
+
+            println("DEBUG_SEARCH_MASCOTAS: Encontradas ${resultados.size} mascotas")
+            resultados
+        } catch (e: Exception) {
+            println("DEBUG_SEARCH_MASCOTAS: Error -> ${e.message}")
+            e.printStackTrace()
+            emptyList()
+        }
+    }
 }

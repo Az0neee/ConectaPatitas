@@ -152,4 +152,35 @@ class ChatRepository {
             null
         }
     }
+
+    suspend fun obtenerOCrearConversacion(usuario1Id: String, usuario2Id: String): Conversacion? {
+        return try {
+            // Buscar conversación existente
+            val chatsExistentes = supabase.postgrest.from("chats")
+                .select {
+                    filter {
+                        or {
+                            and { eq("usuario_1_id", usuario1Id); eq("usuario_2_id", usuario2Id) }
+                            and { eq("usuario_1_id", usuario2Id); eq("usuario_2_id", usuario1Id) }
+                        }
+                    }
+                }.decodeList<Conversacion>()
+
+            if (chatsExistentes.isNotEmpty()) {
+                return chatsExistentes.first()
+            }
+
+            // Crear nueva conversación (sin mascota_id para chats de usuario a usuario)
+            val nuevoChat = NuevoChat(
+                usuario1Id = usuario1Id,
+                usuario2Id = usuario2Id
+            )
+            supabase.postgrest.from("chats").insert(nuevoChat) {
+                select()
+            }.decodeSingleOrNull<Conversacion>()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
 }

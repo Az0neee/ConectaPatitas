@@ -19,7 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.model.Conversacion
+import com.example.conectapatitas.data.network.SupabaseClient.supabase
+import com.example.conectapatitas.data.repository.ChatRepository
 import com.example.conectapatitas.data.repository.SupabaseMascotaRepository
+import com.example.conectapatitas.ui.screens.PantallaBuscar
+import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -30,6 +34,8 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
     var mascotaSeleccionada by remember { mutableStateOf<Mascota?>(null) }
     var mostrandoFormulario by remember { mutableStateOf(false) }
     var chatAbierto by remember { mutableStateOf<Conversacion?>(null) }
+    var usuarioVerPerfil by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var iniciarChatUsuario by remember { mutableStateOf<Map<String, Any?>?>(null) }
 
     val mascotaRepository = remember { SupabaseMascotaRepository() }
     val coroutineScope = rememberCoroutineScope()
@@ -89,9 +95,48 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
             }
         )
     }
+    else if (usuarioVerPerfil != null) {
+        // Mostrar perfil del usuario buscado (solo lectura)
+        val usuario = usuarioVerPerfil!!
+        PantallaPerfilUsuario(usuario = usuario, onVolver = { usuarioVerPerfil = null }, onIniciarChat = { usuarioVerPerfil = null; iniciarChatUsuario = usuario })
+    }
+    else if (iniciarChatUsuario != null) {
+        // Iniciar chat con el usuario
+        val usuario = iniciarChatUsuario!!
+        val userId = supabase.auth.currentUserOrNull()?.id ?: ""
+        val chatRepository = remember { ChatRepository() }
+        var conversacionExistente by remember { mutableStateOf<Conversacion?>(null) }
+        LaunchedEffect(usuario) {
+            val otroUserId = usuario["id"] as? String ?: ""
+            conversacionExistente = chatRepository.obtenerOCrearConversacion(userId, otroUserId)
+        }
+        if (conversacionExistente != null) {
+            PantallaChat(conversacion = conversacionExistente!!, onVolver = { iniciarChatUsuario = null; conversacionExistente = null },
+                onVerPerfil = { userId ->
+                    // Buscar datos del usuario y navegar a su perfil
+                    coroutineScope.launch {
+                        val datos = chatRepository.obtenerUsuarioPorId(userId)
+                        if (datos != null) {
+                            usuarioVerPerfil = datos
+                            iniciarChatUsuario = null
+                            conversacionExistente = null
+                        }
+                    }
+                })
+        }
+    }
     else if (chatAbierto != null) {
-        // CORRECCIÓN CLAVE: Ahora llamamos a PantallaChat (la nueva)
-        PantallaChat(conversacion = chatAbierto!!, onVolver = { chatAbierto = null })
+        PantallaChat(conversacion = chatAbierto!!, onVolver = { chatAbierto = null },
+            onVerPerfil = { userId ->
+                coroutineScope.launch {
+                    val chatRepo = ChatRepository()
+                    val datos = chatRepo.obtenerUsuarioPorId(userId)
+                    if (datos != null) {
+                        usuarioVerPerfil = datos
+                        chatAbierto = null
+                    }
+                }
+            })
     }
     else if (mascotaSeleccionada != null) {
         PantallaDetalleMascota(mascota = mascotaSeleccionada!!, onVolver = { mascotaSeleccionada = null }, onContactar = { chatAbierto = it })
@@ -123,15 +168,18 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
                     NavigationBarItem(icon = { Icon(Icons.Default.Person, "Perfil") }, label = { Text("Perfil") }, selected = pestañaActual == "perfil", onClick = { pestañaActual = "perfil" })
                 }
             }
-        ) { paddingValues ->
-            Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
-                when (pestañaActual) {
-                    "inicio" -> PantallaDescubrimiento(alSeleccionarMascota = { mascotaSeleccionada = it })
-                    "buscar" -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Buscador por Raza y Ciudad") }
-                    "chats" -> PantallaListaChats(alSeleccionarChat = { chatAbierto = it })
-                    "perfil" -> PantallaPerfil(onCerrarSesion = onCerrarSesion)
+            ) { paddingValues ->
+                Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
+                    when (pestañaActual) {
+                        "inicio" -> PantallaDescubrimiento(alSeleccionarMascota = { mascotaSeleccionada = it })
+                        "buscar" -> PantallaBuscar(
+                            onVerPerfil = { usuario -> usuarioVerPerfil = usuario },
+                            onIniciarChat = { usuario -> iniciarChatUsuario = usuario }
+                        )
+                        "chats" -> PantallaListaChats(alSeleccionarChat = { chatAbierto = it })
+                        "perfil" -> PantallaPerfil(onCerrarSesion = onCerrarSesion)
+                    }
                 }
             }
-        }
     }
 }

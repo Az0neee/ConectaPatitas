@@ -19,7 +19,7 @@ data class Conversacion(
 
 @Serializable
 data class NuevoChat(
-    @SerialName("mascota_id") val mascotaId: String,
+    @SerialName("mascota_id") val mascotaId: String? = null,
     @SerialName("usuario_1_id") val usuario1Id: String,
     @SerialName("usuario_2_id") val usuario2Id: String
 )
