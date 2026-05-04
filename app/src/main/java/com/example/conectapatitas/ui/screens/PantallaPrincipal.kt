@@ -143,14 +143,18 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
     }
     else {
         Scaffold(
-            topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text("Conecta Patitas", color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold, fontSize = 32.sp)
-                    },
-                    windowInsets = WindowInsets.statusBars,
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-                )
+            topBar = if (pestañaActual == "inicio") {
+                {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text("Conecta Patitas", color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold, fontSize = 32.sp)
+                        },
+                        windowInsets = WindowInsets.statusBars,
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    )
+                }
+            } else {
+                { }
             },
             floatingActionButton = {
                 if (pestañaActual != "perfil") {
@@ -168,18 +172,18 @@ fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
                     NavigationBarItem(icon = { Icon(Icons.Default.Person, "Perfil") }, label = { Text("Perfil") }, selected = pestañaActual == "perfil", onClick = { pestañaActual = "perfil" })
                 }
             }
-            ) { paddingValues ->
-                Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
-                    when (pestañaActual) {
-                        "inicio" -> PantallaDescubrimiento(alSeleccionarMascota = { mascotaSeleccionada = it })
-                        "buscar" -> PantallaBuscar(
-                            onVerPerfil = { usuario -> usuarioVerPerfil = usuario },
-                            onIniciarChat = { usuario -> iniciarChatUsuario = usuario }
-                        )
-                        "chats" -> PantallaListaChats(alSeleccionarChat = { chatAbierto = it })
-                        "perfil" -> PantallaPerfil(onCerrarSesion = onCerrarSesion)
-                    }
+        ) { paddingValues ->
+            Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
+                when (pestañaActual) {
+                    "inicio" -> PantallaDescubrimiento(alSeleccionarMascota = { mascotaSeleccionada = it })
+                    "buscar" -> PantallaBuscar(
+                        onVerPerfil = { usuario -> usuarioVerPerfil = usuario },
+                        onIniciarChat = { usuario -> iniciarChatUsuario = usuario }
+                    )
+                    "chats" -> PantallaListaChats(alSeleccionarChat = { chatAbierto = it })
+                    "perfil" -> PantallaPerfil(onCerrarSesion = onCerrarSesion)
                 }
             }
+        }
     }
 }
