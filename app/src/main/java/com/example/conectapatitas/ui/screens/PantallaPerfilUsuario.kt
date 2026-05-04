@@ -1,12 +1,11 @@
 package com.example.conectapatitas.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,7 +25,13 @@ import coil.compose.AsyncImage
 import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.repository.ChatRepository
 import com.example.conectapatitas.data.repository.SupabaseAuthRepository
+import com.example.conectapatitas.data.network.SupabaseClient.supabase
+import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.RadioButton
+import android.widget.Toast
+import androidx.compose.foundation.clickable
 
 @Composable
 fun PantallaPerfilUsuario(
@@ -46,6 +51,12 @@ fun PantallaPerfilUsuario(
     var cargando by remember { mutableStateOf(true) }
     val repository = remember { SupabaseAuthRepository() }
     val coroutineScope = rememberCoroutineScope()
+    var mostrarMenuOpciones by remember { mutableStateOf(false) }
+    var mostrarDialogoDenuncia by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val razonesDenuncia: List<String> = listOf("Contenido inapropiado", "Acoso", "Fraude o estafa", "Spam", "Otro")
+    var selectedRazonIndex by remember { mutableStateOf(0) }
+    var detallesDenuncia by remember { mutableStateOf("") }
 
     LaunchedEffect(userId) {
         if (userId.isNotEmpty()) {
@@ -63,13 +74,22 @@ fun PantallaPerfilUsuario(
         Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onVolver) { Icon(Icons.Default.ArrowBack, null) }
             Text(nombre, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            Spacer(modifier = Modifier.width(48.dp))
+            Box {
+                IconButton(onClick = { mostrarMenuOpciones = true }) { Icon(Icons.Default.MoreVert, null, tint = MaterialTheme.colorScheme.onSurface) }
+                DropdownMenu(expanded = mostrarMenuOpciones, onDismissRequest = { mostrarMenuOpciones = false }) {
+                    DropdownMenuItem(text = { Text("Denunciar usuario", color = MaterialTheme.colorScheme.error) }, onClick = { mostrarMenuOpciones = false; mostrarDialogoDenuncia = true })
+                }
+            }
         }
 
         LazyColumn(modifier = Modifier.weight(1f)) {
             item {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.height(16.dp))
+                    if (username.isNotEmpty()) {
+                        Text(username, color = MaterialTheme.colorScheme.primary, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     AsyncImage(
                         model = avatarUrl.ifEmpty { "https://ui-avatars.com/api/?name=${nombre.replace(" ", "+")}&background=random&color=fff&size=256" },
                         contentDescription = null,
@@ -78,11 +98,9 @@ fun PantallaPerfilUsuario(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(nombre, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    if (username.isNotEmpty()) {
-                        Text("@$username", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
-                    }
-                    if (region.isNotEmpty() || ciudad.isNotEmpty()) {
-                        Text("📍 $ciudad, $region", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    val ubicacion = listOfNotNull(ciudad.takeIf { it.isNotEmpty() }, region.takeIf { it.isNotEmpty() }).joinToString(", ")
+                    if (ubicacion.isNotEmpty()) {
+                        Text("📍 $ubicacion", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                     }
                     if (biografia.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -95,8 +113,9 @@ fun PantallaPerfilUsuario(
                         Text("Enviar mensaje", fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(16.dp))
+                    Text("Publicaciones", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), textAlign = TextAlign.Start)
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider()
-                    Text("Publicaciones", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(16.dp))
                 }
 
                 if (cargando) {
@@ -126,6 +145,71 @@ fun PantallaPerfilUsuario(
                 }
             }
         }
+    }
+
+    if (mostrarDialogoDenuncia) {
+        AlertDialog(
+            onDismissRequest = { mostrarDialogoDenuncia = false },
+            title = { Text("Denunciar usuario", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Text("Selecciona el motivo de la denuncia:", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    razonesDenuncia.forEachIndexed { index, razon ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable { selectedRazonIndex = index }.padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(selected = selectedRazonIndex == index, onClick = { selectedRazonIndex = index })
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(razon, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (selectedRazonIndex == razonesDenuncia.size - 1) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = detallesDenuncia,
+                            onValueChange = { detallesDenuncia = it },
+                            label = { Text("Detalles adicionales (opcional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 3
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        coroutineScope.launch {
+                            try {
+                                val miId = supabase.auth.currentUserOrNull()?.id
+                                if (miId != null && userId.isNotEmpty()) {
+                                    val chatRepo = ChatRepository()
+                                    val razonTexto = if (selectedRazonIndex < razonesDenuncia.size) razonesDenuncia[selectedRazonIndex] as String else ""
+                                    val exito = chatRepo.enviarDenuncia(miId, userId, razonTexto, detallesDenuncia)
+                                    if (exito) {
+                                        Toast.makeText(context, "Denuncia enviada exitosamente", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Error al enviar denuncia", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            } catch (e: Exception) { e.printStackTrace() }
+                        }
+                        mostrarDialogoDenuncia = false
+                        selectedRazonIndex = 0
+                        detallesDenuncia = ""
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) { Text("Enviar denuncia", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    mostrarDialogoDenuncia = false
+                    selectedRazonIndex = 0
+                    detallesDenuncia = ""
+                }) { Text("Cancelar") }
+            }
+        )
     }
 }
 

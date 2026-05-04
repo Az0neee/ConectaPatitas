@@ -124,13 +124,35 @@ class ChatRepository {
                 .select { filter { eq("id", usuarioId) } }
                 .decodeSingleOrNull<Map<String, kotlinx.serialization.json.JsonElement>>()?.let { jsonMap ->
                     mapOf<String, Any>(
+                        "id" to usuarioId,
                         "nombre" to (jsonMap["nombre"]?.toString()?.replace("\"", "") ?: "Usuario"),
-                        "avatar_url" to (jsonMap["avatar_url"]?.toString()?.replace("\"", "") ?: "")
+                        "avatar_url" to (jsonMap["avatar_url"]?.toString()?.replace("\"", "") ?: ""),
+                        "username" to (jsonMap["username"]?.toString()?.replace("\"", "") ?: ""),
+                        "ciudad" to (jsonMap["ciudad"]?.toString()?.replace("\"", "") ?: ""),
+                        "region" to (jsonMap["region"]?.toString()?.replace("\"", "") ?: ""),
+                        "biografia" to (jsonMap["biografia"]?.toString()?.replace("\"", "") ?: "")
                     )
                 }
         } catch (e: Exception) {
             e.printStackTrace()
             null
+        }
+    }
+
+    suspend fun enviarDenuncia(reportanteId: String, reportadoId: String, razon: String, detalles: String): Boolean {
+        return try {
+            supabase.postgrest.from("denuncias")
+                .insert(mapOf(
+                    "reportante_id" to reportanteId,
+                    "reportado_id" to reportadoId,
+                    "razon" to razon,
+                    "detalles" to detalles,
+                    "fecha" to java.time.LocalDate.now().toString()
+                ))
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
         }
     }
 

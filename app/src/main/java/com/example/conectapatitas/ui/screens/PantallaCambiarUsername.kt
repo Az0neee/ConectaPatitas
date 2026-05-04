@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import com.example.conectapatitas.data.repository.SupabaseAuthRepository
 import kotlinx.coroutines.launch
@@ -64,7 +65,7 @@ fun PantallaCambiarUsername(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Cambiar Username", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Cambiar nombre de usuario", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(16.dp))
         Text("Username actual: @$usernameActual", style = MaterialTheme.typography.bodyLarge)
         Spacer(modifier = Modifier.height(24.dp))
@@ -145,15 +146,14 @@ fun PantallaCambiarUsername(
                     }
                 },
                 enabled = !guardando && baseUsername.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Text(if (guardando) "Guardando..." else "Confirmar cambio")
+                Text(if (guardando) "Guardando..." else "Confirmar cambio", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Button(onClick = onVolver, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                Text("Volver")
-            }
+            TextButton(onClick = onVolver) { Text("Volver", color = MaterialTheme.colorScheme.primary) }
         }
     }
 }
