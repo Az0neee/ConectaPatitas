@@ -30,7 +30,8 @@ data class PerfilData(
     val region: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val username: String? = null,
-    @SerialName("username_cambiado") val usernameCambiado: Boolean? = false
+    @SerialName("username_cambiado") val usernameCambiado: Boolean? = false,
+    @SerialName("username_ultimo_cambio") val usernameUltimoCambio: String? = null
 )
 
 class SupabaseAuthRepository {
@@ -373,13 +374,28 @@ class SupabaseAuthRepository {
     suspend fun cambiarUsername(nuevoUsername: String): Boolean {
         val userId = supabase.auth.currentUserOrNull()?.id ?: return false
         return try {
+            // Verificar si ya existe
             val yaExiste = verificarUsernameExiste(nuevoUsername)
             if (yaExiste) return false
-
+            
+            // Verificar si puede cambiar (1 vez por mes) usando tiempo local como fallback
+            // TODO: Para validación real en servidor, usar la función SQL cambiar_username_si_cumple
+            val perfil = obtenerDatosUsuario()
+            val ultimoCambio = perfil?.get("username_ultimo_cambio") as? String
+            if (ultimoCambio != null) {
+                val fechaUltimo = java.time.LocalDate.parse(ultimoCambio)
+                val hoy = java.time.LocalDate.now()
+                val diasTranscurridos = java.time.temporal.ChronoUnit.DAYS.between(fechaUltimo, hoy)
+                if (diasTranscurridos < 30) {
+                    return false // No ha pasado un mes
+                }
+            }
+            
+            // Actualizar username
             supabase.postgrest.from("perfiles").update(
                 {
                     set("username", nuevoUsername)
-                    set("username_cambiado", true)
+                    set("username_ultimo_cambio", java.time.LocalDate.now().toString())
                 }
             ) { filter { eq("id", userId) } }
             true

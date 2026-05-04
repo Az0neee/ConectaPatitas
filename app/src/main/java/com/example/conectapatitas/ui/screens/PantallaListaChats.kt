@@ -21,6 +21,7 @@ import com.example.conectapatitas.data.model.Conversacion
 import com.example.conectapatitas.data.repository.ChatRepository
 import com.example.conectapatitas.data.network.SupabaseClient.supabase
 import io.github.jan.supabase.gotrue.auth
+import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -35,9 +36,24 @@ fun PantallaListaChats(
     var cargando by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        val usuarioActualId = supabase.auth.currentUserOrNull()?.id ?: ""
-        conversaciones = chatRepository.obtenerConversaciones(usuarioActualId)
-        cargando = false
+        while (true) {
+            val usuarioActualId = supabase.auth.currentUserOrNull()?.id ?: ""
+            val nuevasConversaciones = chatRepository.obtenerConversaciones(usuarioActualId)
+            
+            // Only update if there are changes
+            if (nuevasConversaciones.size != conversaciones.size || 
+                nuevasConversaciones.any { newConv ->
+                    conversaciones.none { it.id == newConv.id && 
+                        it.ultimoMensaje == newConv.ultimoMensaje && 
+                        it.noLeido == newConv.noLeido 
+                    }
+                }) {
+                conversaciones = nuevasConversaciones
+            }
+            
+            if (cargando) cargando = false
+            delay(3000) // Refresh every 3 seconds
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
