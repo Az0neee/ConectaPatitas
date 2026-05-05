@@ -205,4 +205,19 @@ class ChatRepository {
             null
         }
     }
+
+    suspend fun obtenerUsuarioPorUsername(username: String): Map<String, Any>? {
+        return try {
+            val resultado = supabase.postgrest.from("perfiles")
+                .select {
+                    filter {
+                        eq("username", username)
+                    }
+                }.decodeList<Map<String, Any>>()
+            resultado.firstOrNull()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
 }

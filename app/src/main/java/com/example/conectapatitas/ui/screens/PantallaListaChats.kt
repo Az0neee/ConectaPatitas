@@ -59,7 +59,7 @@ fun PantallaListaChats(
     Column(modifier = Modifier.fillMaxSize()) {
 
         Text(
-            text = "Chats",
+            text = "Chats   ",
             fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)

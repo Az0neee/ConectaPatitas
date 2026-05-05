@@ -62,6 +62,7 @@ private var cacheBioPerfil: String? = null
 private var cacheUbicacionPerfil: String? = null
 private var cacheAvatarPerfil: String? = null
 private var cacheMascotasPerfil: List<Mascota>? = null
+private var cacheUsernamePerfil: String? = null
 
 @Composable
 fun PantallaPerfil(onCerrarSesion: () -> Unit) {
@@ -79,7 +80,7 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     var biografia by remember { mutableStateOf(cacheBioPerfil ?: "Amante de los animales 🐶🐱") }
     var ubicacion by remember { mutableStateOf(cacheUbicacionPerfil ?: "") }
     var avatarUrl by remember { mutableStateOf<String?>(cacheAvatarPerfil) }
-    var username by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf(cacheUsernamePerfil ?: "") }
     var usernameCambiado by remember { mutableStateOf(false) }
     var misMascotas by remember { mutableStateOf<List<Mascota>>(cacheMascotasPerfil ?: emptyList()) }
 
@@ -195,9 +196,18 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
         )
     } else if (vistaActual == VistaConfig.MENU_PRINCIPAL) {
         Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vistaActual = VistaConfig.NINGUNA }) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver") }
-                Text("Configuración", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { vistaActual = VistaConfig.NINGUNA }) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
+                }
+                Text(
+                    text = "Perfil",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp
+                )
             }
             HorizontalDivider()
             ListItem(
@@ -239,7 +249,13 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
     } else {
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).nestedScroll(conexionScroll)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                Spacer(modifier = Modifier.height(32.dp))
+                Text(
+                    text = "Perfil",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         if (username.isNotEmpty()) {
@@ -296,6 +312,13 @@ fun PantallaPerfil(onCerrarSesion: () -> Unit) {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
                     Text(text = biografia, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
                 }
+                Text(
+                    text = "Publicaciones",
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                )
                 HorizontalDivider(thickness = 0.5.dp)
                 if (misMascotas.isEmpty() && !cargandoPerfil) {
                     Box(modifier = Modifier.fillMaxSize().weight(1f).verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {

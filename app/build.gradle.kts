@@ -82,6 +82,9 @@ dependencies {
     implementation("io.ktor:ktor-client-android:2.3.7")
     implementation("io.ktor:ktor-client-core:2.3.7")
 
+    // ZXing para QR
+    implementation("com.google.zxing:core:3.5.2")
+
     // Coil para imágenes
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("androidx.compose.material:material-icons-extended")

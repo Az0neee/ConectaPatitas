@@ -1,0 +1,47 @@
+﻿Column(modifier = Modifier.fillMaxSize()) {
+    TopAppBar(
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Buscar",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                SearchBarInstagram(
+                    texto = textoBusqueda,
+                    onTextoChange = {
+                        textoBusqueda = it
+                        ejecutarBusqueda()
+                    },
+                    placeholder = if (pestañaSeleccionada == 0) "Buscar mascotas..." else "Buscar usuario (ej: emilio#123)",
+                    onSearch = { focusManager.clearFocus() },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = { mostrarFiltros = !mostrarFiltros }) {
+                BadgedBox(
+                    badge = {
+                        if (regionSeleccionada.isNotEmpty() || ciudadSeleccionada.isNotEmpty()
+                            || especieSeleccionada.isNotEmpty() || razaSeleccionada.isNotEmpty()
+                            || tipoEdadSeleccionado != TipoEdad.CUALQUIERA) {
+                            Badge { Text("") }
+                        }
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Tune,
+                        contentDescription = "Filtros",
+                        tint = if (regionSeleccionada.isNotEmpty() || ciudadSeleccionada.isNotEmpty()
+                            || especieSeleccionada.isNotEmpty() || razaSeleccionada.isNotEmpty()
+                            || tipoEdadSeleccionado != TipoEdad.CUALQUIERA)
+                            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        },
+        windowInsets = WindowInsets.statusBars
+    )

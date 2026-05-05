@@ -1,0 +1,6 @@
+﻿private var cacheNombrePerfil: String? = null
+private var cacheBioPerfil: String? = null
+private var cacheUbicacionPerfil: String? = null
+private var cacheAvatarPerfil: String? = null
+private var cacheMascotasPerfil: List<Mascota>? = null
+private var cacheUsernamePerfil: String? = null

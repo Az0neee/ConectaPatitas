@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
 import com.example.conectapatitas.data.model.Mascota
 import com.example.conectapatitas.data.repository.SupabaseAuthRepository
@@ -140,8 +141,18 @@ fun PantallaBuscar(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
+        Text(
+            text = "Buscar",
+            fontWeight = FontWeight.Bold,
+            fontSize = 24.sp,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
+        )
+        
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
                 SearchBarInstagram(
                     texto = textoBusqueda,
                     onTextoChange = {
@@ -151,32 +162,29 @@ fun PantallaBuscar(
                     placeholder = if (pestañaSeleccionada == 0) "Buscar mascotas..." else "Buscar usuario (ej: emilio#123)",
                     onSearch = { focusManager.clearFocus() }
                 )
-            },
-            actions = {
-                IconButton(onClick = { mostrarFiltros = !mostrarFiltros }) {
-                    BadgedBox(
-                        badge = {
-                            if (regionSeleccionada.isNotEmpty() || ciudadSeleccionada.isNotEmpty()
-                                || especieSeleccionada.isNotEmpty() || razaSeleccionada.isNotEmpty()
-                                || tipoEdadSeleccionado != TipoEdad.CUALQUIERA) {
-                                Badge { Text("") }
-                            }
+            }
+            IconButton(onClick = { mostrarFiltros = !mostrarFiltros }) {
+                BadgedBox(
+                    badge = {
+                        if (regionSeleccionada.isNotEmpty() || ciudadSeleccionada.isNotEmpty()
+                            || especieSeleccionada.isNotEmpty() || razaSeleccionada.isNotEmpty()
+                            || tipoEdadSeleccionado != TipoEdad.CUALQUIERA) {
+                            Badge { Text("") }
                         }
-                    ) {
-                        Icon(
-                            Icons.Default.Tune,
-                            contentDescription = "Filtros",
-                            tint = if (regionSeleccionada.isNotEmpty() || ciudadSeleccionada.isNotEmpty()
-                                || especieSeleccionada.isNotEmpty() || razaSeleccionada.isNotEmpty()
-                                || tipoEdadSeleccionado != TipoEdad.CUALQUIERA)
-                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
                     }
+                ) {
+                    Icon(
+                        Icons.Default.Tune,
+                        contentDescription = "Filtros",
+                        tint = if (regionSeleccionada.isNotEmpty() || ciudadSeleccionada.isNotEmpty()
+                            || especieSeleccionada.isNotEmpty() || razaSeleccionada.isNotEmpty()
+                            || tipoEdadSeleccionado != TipoEdad.CUALQUIERA)
+                            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
                 }
-            },
-            windowInsets = WindowInsets.statusBars
-        )
-
+            }
+        }
+        
         AnimatedVisibility(
             visible = mostrarFiltros,
             enter = expandVertically() + fadeIn(),

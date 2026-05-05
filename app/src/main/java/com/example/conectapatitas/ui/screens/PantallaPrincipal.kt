@@ -29,17 +29,33 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaPrincipal(onCerrarSesion: () -> Unit = {}) {
+fun PantallaPrincipal(
+    onCerrarSesion: () -> Unit = {},
+    perfilQRUsername: String? = null,
+    onPerfilQRConsumido: () -> Unit = {}
+) {
     var pestañaActual by remember { mutableStateOf("inicio") }
     var mascotaSeleccionada by remember { mutableStateOf<Mascota?>(null) }
     var mostrandoFormulario by remember { mutableStateOf(false) }
     var chatAbierto by remember { mutableStateOf<Conversacion?>(null) }
     var usuarioVerPerfil by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var iniciarChatUsuario by remember { mutableStateOf<Map<String, Any?>?>(null) }
-
+    
+    val chatRepository = remember { ChatRepository() }
     val mascotaRepository = remember { SupabaseMascotaRepository() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    
+    LaunchedEffect(perfilQRUsername) {
+        if (perfilQRUsername != null) {
+            pestañaActual = "inicio"
+            val datos = chatRepository.obtenerUsuarioPorUsername(perfilQRUsername)
+            if (datos != null) {
+                usuarioVerPerfil = datos
+            }
+            onPerfilQRConsumido()
+        }
+    }
 
     var presionoAtrasUnaVez by remember { mutableStateOf(false) }
 
