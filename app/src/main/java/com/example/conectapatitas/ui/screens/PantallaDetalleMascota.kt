@@ -53,7 +53,8 @@ import kotlinx.coroutines.launch
 fun PantallaDetalleMascota(
     mascota: Mascota,
     onVolver: () -> Unit,
-    onContactar: (Conversacion) -> Unit
+    onContactar: (Conversacion) -> Unit,
+    onEditar: () -> Unit = {}
 ) {
     val chatRepository = remember { ChatRepository() }
     val mascotaRepository = remember { SupabaseMascotaRepository() }
@@ -92,6 +93,11 @@ fun PantallaDetalleMascota(
                     IconButton(onClick = onVolver) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
+                },
+                actions = {
+                    TextButton(onClick = onEditar) {
+                        Text("Editar", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             )
         }
@@ -128,6 +134,33 @@ fun PantallaDetalleMascota(
                                 contentScale = ContentScale.Crop
                             )
                         }
+                    }
+                }
+
+                val estaDisponible = mascota.estadoAdopcion == "disponible" || mascota.estadoAdopcion == null
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .background(
+                            if (estaDisponible) Color(0xFF4CAF50) else Color(0xFFF44336),
+                            RoundedCornerShape(50)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(Color.White, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (estaDisponible) "En adopción" else "Adoptado",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
                 }
 

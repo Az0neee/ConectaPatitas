@@ -34,6 +34,23 @@ data class ActualizarMascotaLikes(
     val likes: Int
 )
 
+@Serializable
+data class ActualizarEstadoMascota(
+    @SerialName("estado_adopcion") val estadoAdopcion: String
+)
+
+@Serializable
+data class ActualizarMascotaCompleta(
+    val nombre: String,
+    val especie: String,
+    val raza: String,
+    @SerialName("edad_meses") val edadMeses: Int?,
+    val region: String,
+    val ciudad: String,
+    val descripcion: String,
+    @SerialName("estado_adopcion") val estadoAdopcion: String
+)
+
 class SupabaseMascotaRepository {
 
     private fun comprimirImagen(context: Context, uri: Uri): ByteArray? {
@@ -103,7 +120,7 @@ class SupabaseMascotaRepository {
                 descripcion = descripcion,
                 fotosUrl = urlsFinales,
                 likes = 0,
-                estadoAdopcion = "disponible"
+                estadoAdopcion = "en_adopcion"
             )
 
             supabase.postgrest.from("mascotas").insert(nuevaMascota)
@@ -215,6 +232,41 @@ class SupabaseMascotaRepository {
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
+        }
+    }
+
+    suspend fun actualizarEstadoAdopcion(mascotaId: String, nuevoEstado: String): Boolean {
+        return try {
+            val updateBody = ActualizarEstadoMascota(nuevoEstado)
+            supabase.postgrest.from("mascotas").update(updateBody) {
+                filter { eq("id", mascotaId) }
+            }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    suspend fun actualizarMascota(mascota: Mascota): Boolean {
+        return try {
+            val updateBody = ActualizarMascotaCompleta(
+                nombre = mascota.nombre,
+                especie = mascota.especie,
+                raza = mascota.raza,
+                edadMeses = mascota.edadMeses,
+                region = mascota.region,
+                ciudad = mascota.ciudad,
+                descripcion = mascota.descripcion,
+                estadoAdopcion = mascota.estadoAdopcion
+            )
+            supabase.postgrest.from("mascotas").update(updateBody) {
+                filter { eq("id", mascota.id) }
+            }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
         }
     }
 

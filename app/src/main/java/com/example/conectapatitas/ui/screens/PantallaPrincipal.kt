@@ -23,6 +23,7 @@ import com.example.conectapatitas.data.network.SupabaseClient.supabase
 import com.example.conectapatitas.data.repository.ChatRepository
 import com.example.conectapatitas.data.repository.SupabaseMascotaRepository
 import com.example.conectapatitas.ui.screens.PantallaBuscar
+import com.example.conectapatitas.ui.screens.PantallaEditarMascota
 import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -37,6 +38,7 @@ fun PantallaPrincipal(
     var pestañaActual by remember { mutableStateOf("inicio") }
     var mascotaSeleccionada by remember { mutableStateOf<Mascota?>(null) }
     var mostrandoFormulario by remember { mutableStateOf(false) }
+    var mascotaAEditar by remember { mutableStateOf<Mascota?>(null) }
     var chatAbierto by remember { mutableStateOf<Conversacion?>(null) }
     var usuarioVerPerfil by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var iniciarChatUsuario by remember { mutableStateOf<Map<String, Any?>?>(null) }
@@ -154,8 +156,30 @@ fun PantallaPrincipal(
                 }
             })
     }
+    else if (mascotaAEditar != null) {
+        PantallaEditarMascota(
+            mascota = mascotaAEditar!!,
+            onCancelar = { mascotaAEditar = null },
+            onGuardar = { mascotaActualizada ->
+                coroutineScope.launch {
+                    val exito = mascotaRepository.actualizarMascota(mascotaActualizada)
+                    if (exito) {
+                        mascotaAEditar = null
+                        Toast.makeText(context, "Publicación actualizada", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Error al actualizar", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
     else if (mascotaSeleccionada != null) {
-        PantallaDetalleMascota(mascota = mascotaSeleccionada!!, onVolver = { mascotaSeleccionada = null }, onContactar = { chatAbierto = it })
+        PantallaDetalleMascota(
+            mascota = mascotaSeleccionada!!,
+            onVolver = { mascotaSeleccionada = null },
+            onContactar = { chatAbierto = it },
+            onEditar = { mascotaAEditar = mascotaSeleccionada }
+        )
     }
     else {
         Scaffold(

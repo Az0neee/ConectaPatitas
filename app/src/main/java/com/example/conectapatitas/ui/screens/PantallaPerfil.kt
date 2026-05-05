@@ -547,14 +547,18 @@ fun PantallaMiPublicacion(mascota: Mascota, onVolver: () -> Unit, onEditar: () -
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaEditarPublicacion(mascota: Mascota, onVolver: () -> Unit, onGuardar: (Mascota) -> Unit) {
     var nombre by remember { mutableStateOf(mascota.nombre) }
     var raza by remember { mutableStateOf(mascota.raza) }
     var edad by remember { mutableStateOf(mascota.edadMeses?.toString() ?: "") }
     var descripcion by remember { mutableStateOf(mascota.descripcion) }
+    var estadoAdopcion by remember { mutableStateOf(mascota.estadoAdopcion ?: "disponible") }
     var guardando by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+
+    var estadoExpandido by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -566,6 +570,32 @@ fun PantallaEditarPublicacion(mascota: Mascota, onVolver: () -> Unit, onGuardar:
             OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre de la mascota") }, modifier = Modifier.fillMaxWidth(), enabled = !guardando)
             OutlinedTextField(value = raza, onValueChange = { raza = it }, label = { Text("Raza") }, modifier = Modifier.fillMaxWidth(), enabled = !guardando)
             OutlinedTextField(value = edad, onValueChange = { edad = it.filter { char -> char.isDigit() } }, label = { Text("Edad en meses") }, modifier = Modifier.fillMaxWidth(), enabled = !guardando)
+
+            // Estado de adopción
+            ExposedDropdownMenuBox(
+                expanded = estadoExpandido && !guardando,
+                onExpandedChange = { if (!guardando) estadoExpandido = !estadoExpandido }
+            ) {
+                OutlinedTextField(
+                    value = if (estadoAdopcion == "disponible") "En adopción" else "Adoptado",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Estado de adopción") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = estadoExpandido) },
+                    modifier = Modifier.menuAnchor(type = MenuAnchorType.PrimaryNotEditable, enabled = !guardando).fillMaxWidth()
+                )
+                ExposedDropdownMenu(expanded = estadoExpandido, onDismissRequest = { estadoExpandido = false }) {
+                    DropdownMenuItem(
+                        text = { Text("En adopción") },
+                        onClick = { estadoAdopcion = "disponible"; estadoExpandido = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Adoptado") },
+                        onClick = { estadoAdopcion = "adoptado"; estadoExpandido = false }
+                    )
+                }
+            }
+
             OutlinedTextField(value = descripcion, onValueChange = { descripcion = it }, label = { Text("Descripción") }, modifier = Modifier.fillMaxWidth().height(150.dp), maxLines = 5, enabled = !guardando)
             Spacer(modifier = Modifier.height(24.dp))
             Button(onClick = {
@@ -577,9 +607,10 @@ fun PantallaEditarPublicacion(mascota: Mascota, onVolver: () -> Unit, onGuardar:
                             put("raza", raza)
                             put("edad_meses", edad.toIntOrNull() ?: 0)
                             put("descripcion", descripcion)
+                            put("estado_adopcion", estadoAdopcion)
                         }
                         supabase.postgrest.from("mascotas").update(updateBody) { filter { eq("id", mascota.id) } }
-                        val mascotaActualizada = mascota.copy(nombre = nombre, raza = raza, edadMeses = edad.toIntOrNull() ?: 0, descripcion = descripcion)
+                        val mascotaActualizada = mascota.copy(nombre = nombre, raza = raza, edadMeses = edad.toIntOrNull() ?: 0, descripcion = descripcion, estadoAdopcion = estadoAdopcion)
                         onGuardar(mascotaActualizada)
                     } catch (e: Exception) { e.printStackTrace() } finally { guardando = false }
                 }
@@ -593,3 +624,4 @@ fun PantallaEditarPublicacion(mascota: Mascota, onVolver: () -> Unit, onGuardar:
         }
     }
 }
+

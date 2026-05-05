@@ -27,7 +27,7 @@ data class Mascota(
     val region: String = "",
 
     @SerialName("estado_adopcion")
-    val estadoAdopcion: String = "disponible",
+    val estadoAdopcion: String = "en_adopcion",
 
     val likes: Int? = 0
 )

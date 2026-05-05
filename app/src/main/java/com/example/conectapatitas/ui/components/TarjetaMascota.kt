@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.conectapatitas.data.model.Mascota
 
@@ -59,7 +60,6 @@ fun TarjetaMascota(
             // 1. ESPACIO PARA LA FOTO
             Box(modifier = Modifier.fillMaxWidth()) {
                 AsyncImage(
-                    // ¡AQUÍ ESTÁ EL CAMBIO! Leemos la primera foto de la lista (o la imagen por defecto si la lista está vacía)
                     model = mascota.fotosUrl.firstOrNull() ?: "https://loremflickr.com/600/400/dog,cat",
                     contentDescription = "Foto de ${mascota.nombre}",
                     modifier = Modifier
@@ -67,6 +67,33 @@ fun TarjetaMascota(
                         .height(250.dp),
                     contentScale = ContentScale.Crop
                 )
+
+                val estaDisponible = mascota.estadoAdopcion == "disponible" || mascota.estadoAdopcion == null
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .background(
+                            if (estaDisponible) Color(0xFF4CAF50) else Color(0xFFF44336),
+                            RoundedCornerShape(50)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(Color.White, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (estaDisponible) "En adopción" else "Adoptado",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
 
                 Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                     IconButton(
